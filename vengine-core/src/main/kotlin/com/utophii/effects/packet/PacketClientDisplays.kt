@@ -18,11 +18,11 @@ import com.utophii.effects.DisplayEntityPool
 import com.utophii.effects.DisplayFrame
 import com.utophii.effects.PacketDisplays
 import com.utophii.effects.ClientDisplays
+import com.utophii.effects.TextLines
 import com.utophii.engine.EffectScheduler
 import com.utophii.engine.FollowAnchor
 import io.github.retrooper.packetevents.util.SpigotConversionUtil
 import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.Material
@@ -56,6 +56,11 @@ class PacketClientDisplays(
     // ARGB pixel color sent with each model
     private var sentColors = IntArray(0)
 
+    // point color of each TEXT model with a color target as last sent, and whether it had one
+    private var sentTints = IntArray(0)
+    private var sentTinted = BooleanArray(0)
+    private var lines: TextLines? = null
+
     // viewer -> world the models were spawned in
     private val viewers = ConcurrentHashMap<UUID, UUID>()
 
@@ -70,6 +75,7 @@ class PacketClientDisplays(
         colors: IntArray?,
         sizes: FloatArray?,
         orientations: FloatArray?,
+        sourced: BooleanArray?,
     ) {
         val entity = anchor?.entity
         if (entity != null && !entity.isValid) {
@@ -84,9 +90,10 @@ class PacketClientDisplays(
             PacketDisplays.register(vehicleId, this)
         }
         look = display
+        if (display.type == DisplayOptions.Type.TEXT) lines = TextLines.of(lines, display)
 
         val previousCount = ids.size
-        val frame = DisplayFrame(positions, opts, display, time, anchor?.frameRotation(), colors, sizes, orientations)
+        val frame = DisplayFrame(positions, opts, display, time, anchor?.frameRotation(), colors, sizes, orientations, sourced)
         val target = frame.count
         val removed = if (target < previousCount) ids.copyOfRange(target, previousCount) else EMPTY
         resize(target)
@@ -111,6 +118,15 @@ class PacketClientDisplays(
         }
         val frameColors = IntArray(target, frame::color)
         val previousColors = sentColors
+        val frameTinted = BooleanArray(target, frame::hasTint)
+        val frameTints = IntArray(target) { index -> if (frameTinted[index]) frame.tint(index) else 0 }
+        // metadata of the models whose point color changed
+        val tintData = arrayOfNulls<List<EntityData<*>>>(target)
+        for (index in 0 until minOf(previousCount, target, sentTinted.size)) {
+            if (frameTinted[index] != sentTinted[index] || frameTinted[index] && frameTints[index] != sentTints[index]) {
+                tintData[index] = tintData(display, index, frameTinted[index], frameTints[index])
+            }
+        }
 
         val current = if (entity != null) ridingViewers(entity, opts) else nearbyViewers(reference, extent, opts)
         viewers.keys.filter { it !in current }.forEach { uuid ->
@@ -126,14 +142,18 @@ class PacketClientDisplays(
             val world = player.world.uid
             if (viewers[player.uniqueId] != world) {
                 viewers[player.uniqueId] = world
-                for (index in 0 until target) spawn(player, index, display, transforms[index], reference, frameColors[index])
+                for (index in 0 until target) {
+                    spawn(player, index, display, transforms[index], reference, frameColors[index], frameTinted[index], frameTints[index])
+                }
                 entity?.let { sendPassengers(player, it) }
                 return@forEach
             }
             if (removed.isNotEmpty()) {
                 send(player, WrapperPlayServerDestroyEntities(*removed))
             }
-            for (index in previousCount until target) spawn(player, index, display, transforms[index], reference, frameColors[index])
+            for (index in previousCount until target) {
+                spawn(player, index, display, transforms[index], reference, frameColors[index], frameTinted[index], frameTints[index])
+            }
             if (entity != null && target != previousCount) {
                 sendPassengers(player, entity)
             }
@@ -142,8 +162,9 @@ class PacketClientDisplays(
                 val range = if (viewRangeGrew) EntityData(INDEX_VIEW_RANGE, EntityDataTypes.FLOAT, sentViewRange) else null
                 val colorChanged = display.usesPixelBackground && index < previousColors.size && frameColors[index] != previousColors[index]
                 val color = if (colorChanged) EntityData(INDEX_TEXT_BACKGROUND, EntityDataTypes.INT, frameColors[index]) else null
-                if (data != null || range != null || color != null) {
-                    send(player, WrapperPlayServerEntityMetadata(ids[index], listOfNotNull(range, color) + data.orEmpty()))
+                val tint = tintData[index]
+                if (data != null || range != null || color != null || tint != null) {
+                    send(player, WrapperPlayServerEntityMetadata(ids[index], listOfNotNull(range, color) + tint.orEmpty() + data.orEmpty()))
                 }
             }
         }
@@ -152,6 +173,8 @@ class PacketClientDisplays(
             if (index < sent.size) sent[index] = transforms[index] else sent.add(transforms[index])
         }
         sentColors = frameColors
+        sentTinted = frameTinted
+        sentTints = frameTints
     }
 
     override fun clear() {
@@ -168,6 +191,8 @@ class PacketClientDisplays(
         look = null
         sentViewRange = 0f
         sentColors = IntArray(0)
+        sentTinted = BooleanArray(0)
+        sentTints = IntArray(0)
         ids = EMPTY
         uuids.clear()
         sent.clear()
@@ -231,6 +256,8 @@ class PacketClientDisplays(
         transform: Transformation,
         reference: Location,
         color: Int,
+        tinted: Boolean,
+        tint: Int,
     ) {
         val type = when (display.type) {
             DisplayOptions.Type.ITEM -> EntityTypes.ITEM_DISPLAY
@@ -241,7 +268,8 @@ class PacketClientDisplays(
             ids[index], Optional.of(uuids[index]), type,
             Vector3d(reference.x, reference.y, reference.z), 0f, 0f, 0f, 0, Optional.empty(),
         ))
-        send(player, WrapperPlayServerEntityMetadata(ids[index], lookData(display, index, color) + transformData(transform, interpolationTicks(display))))
+        val look = lookData(display, index, color, tinted, tint)
+        send(player, WrapperPlayServerEntityMetadata(ids[index], look + transformData(transform, interpolationTicks(display))))
     }
 
     // passengers packets replace the whole list on the client
@@ -267,7 +295,34 @@ class PacketClientDisplays(
     }
 
     // static appearance, mirroring what DisplayEntityPool sets through the Bukkit API
-    private fun lookData(display: DisplayOptions, index: Int, pixelColor: Int): List<EntityData<*>> {
+    // only the parts a color target changes: the recolored component
+    private fun tintData(display: DisplayOptions, index: Int, tinted: Boolean, tint: Int): List<EntityData<*>> =
+        if (TextLines.tintsText(display)) {
+            listOf(EntityData(INDEX_CONTENT, EntityDataTypes.ADV_COMPONENT, textLines(display).content(display, index, tinted, tint)))
+        } else {
+            textBackgroundData(display, tinted, tint)
+        }
+
+    private fun textLines(display: DisplayOptions): TextLines = TextLines.of(lines, display).also { lines = it }
+
+    // background and text flags, a tinted background clears the default background flag and restoring sets it again
+    private fun textBackgroundData(display: DisplayOptions, tinted: Boolean, tint: Int): List<EntityData<*>> {
+        val custom = tinted && TextLines.tintsBackground(display)
+        val background = when {
+            custom -> TextLines.background(display, tint)
+            else -> display.textBackground?.asARGB() ?: VANILLA_TEXT_BACKGROUND
+        }
+        var flags = 0
+        if (display.textShadow) flags = flags or TEXT_SHADOW
+        if (display.seeThrough) flags = flags or TEXT_SEE_THROUGH
+        if (!custom && display.textBackground == null) flags = flags or TEXT_DEFAULT_BACKGROUND
+        return listOf(
+            EntityData(INDEX_TEXT_BACKGROUND, EntityDataTypes.INT, background),
+            EntityData(INDEX_TEXT_FLAGS, EntityDataTypes.BYTE, flags.toByte()),
+        )
+    }
+
+    private fun lookData(display: DisplayOptions, index: Int, pixelColor: Int, tinted: Boolean, tint: Int): List<EntityData<*>> {
         val brightness = if (display.blockLight != null || display.skyLight != null) {
             ((display.blockLight ?: MAX_LIGHT).coerceIn(0, MAX_LIGHT) shl 4) or ((display.skyLight ?: MAX_LIGHT).coerceIn(0, MAX_LIGHT) shl 20)
         } else {
@@ -298,14 +353,8 @@ class PacketClientDisplays(
                 data += EntityData(INDEX_TEXT_FLAGS, EntityDataTypes.BYTE, 0.toByte())
             }
             DisplayOptions.Type.TEXT -> {
-                val line = display.text.takeIf { it.isNotEmpty() }?.let { it[index % it.size] } ?: ""
-                data += EntityData(INDEX_CONTENT, EntityDataTypes.ADV_COMPONENT, MINI_MESSAGE.deserialize(line))
-                display.textBackground?.let { color -> data += EntityData(INDEX_TEXT_BACKGROUND, EntityDataTypes.INT, color.asARGB()) }
-                var flags = 0
-                if (display.textShadow) flags = flags or TEXT_SHADOW
-                if (display.seeThrough) flags = flags or TEXT_SEE_THROUGH
-                if (display.textBackground == null) flags = flags or TEXT_DEFAULT_BACKGROUND
-                data += EntityData(INDEX_TEXT_FLAGS, EntityDataTypes.BYTE, flags.toByte())
+                data += EntityData(INDEX_CONTENT, EntityDataTypes.ADV_COMPONENT, textLines(display).content(display, index, tinted, tint))
+                data += textBackgroundData(display, tinted, tint)
             }
         }
         return data
@@ -322,7 +371,8 @@ class PacketClientDisplays(
     companion object {
         private val EMPTY = IntArray(0)
         private const val NO_VEHICLE = -1
-        private val MINI_MESSAGE = MiniMessage.miniMessage()
+        // value of the background field the client starts with
+        private const val VANILLA_TEXT_BACKGROUND = 0x40000000
         private const val VANILLA_VIEW_RANGE_BLOCKS = 64.0
         private const val MAX_LIGHT = 15
 

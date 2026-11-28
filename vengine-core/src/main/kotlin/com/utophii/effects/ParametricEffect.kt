@@ -34,6 +34,8 @@ class ParametricEffect(
     private val ageFormula: String? = null,
     // optional rotation of each fixed display model
     private val orientation: DisplayOrientation? = null,
+    // optional own color of each sample
+    private val rgb: PointRgb? = null,
 ) : AbstractParticleEffect(name), ConfiguredPrimitive {
 
     init {
@@ -54,6 +56,10 @@ class ParametricEffect(
             .map { formula -> ExpressionEvaluator.compileOrThrow(formula, functions) }
     private val ageAxis = VALUE_AXIS + if (valueFormula == null) 0 else 1
     private val orientationAxis = ageAxis + if (ageFormula == null) 0 else 1
+
+    // channel formulas have their own variables
+    private val rgbEvaluators: List<ExpressionEvaluator> =
+        rgb?.channels?.map { formula -> ExpressionEvaluator.compileOrThrow(formula, functions) }.orEmpty()
 
     // writes the sampled parametric positions into the pooled buffer
     override fun calculateGeometry(buffer: ParticleBuffer, center: Location, opts: EffectOptions, time: Double) {
@@ -77,7 +83,11 @@ class ParametricEffect(
     }
 
     // one calculation's scratch state: the formula variables, one fork per axis and orientation scratch
-    private class FrameState(val params: HashMap<String, Double>, val axes: List<ExpressionEvaluator.Fork>) {
+    private class FrameState(
+        val params: HashMap<String, Double>,
+        val axes: List<ExpressionEvaluator.Fork>,
+        val channels: List<ExpressionEvaluator.Fork>,
+    ) {
         val geometry = Quaternionf()
         val point = Quaternionf()
         // local x y z of every surface sample, kept for numerical normals
@@ -101,7 +111,7 @@ class ParametricEffect(
         params.putAll(defaults)
         params.putAll(opts.parameters)
         CONSTANT_NAMES.forEach { (name, value) -> params[name] = value }
-        return FrameState(params, evaluators.map(ExpressionEvaluator::fork))
+        return FrameState(params, evaluators.map(ExpressionEvaluator::fork), rgbEvaluators.map(ExpressionEvaluator::fork))
     }
 
     private fun releaseState(state: FrameState) {
@@ -151,6 +161,7 @@ class ParametricEffect(
             val z = axes[2].evaluate(params)
             writeParticle(buffer, index, x, y, z, center, opts, time)
             writeAppearance(buffer, index, params, axes)
+            writeColor(buffer, index, x, y, z, params, state)
             if (oriented) writeExplicitOrientation(buffer, index, params, state)
         }
     }
@@ -196,6 +207,7 @@ class ParametricEffect(
                 val z = axes[2].evaluate(params)
                 writeParticle(buffer, index, x, y, z, center, opts, time)
                 writeAppearance(buffer, index, params, axes)
+                writeColor(buffer, index, x, y, z, params, state)
                 if (surfaceNormals) {
                     state.grid[index * 3] = x
                     state.grid[index * 3 + 1] = y
@@ -286,7 +298,40 @@ class ParametricEffect(
         if (ageFormula != null) buffer.age(index, axes[ageAxis].evaluate(params))
     }
 
+    // own RGB from the local coordinates, a failed channel leaves the point to the next color source
+    private fun writeColor(buffer: ParticleBuffer, index: Int, x: Double, y: Double, z: Double, params: Map<String, Double>, state: FrameState) {
+        val formulas = rgb ?: return
+        val channels = state.channels
+        var red = 0.0
+        var green = 0.0
+        var blue = 0.0
+        for (channel in 0 until CHANNELS) {
+            val fork = channels[channel]
+            fork.bind(params)
+            fork.set(PointRgb.LOCAL_X, x)
+            fork.set(PointRgb.LOCAL_Y, y)
+            fork.set(PointRgb.LOCAL_Z, z)
+            val value = try {
+                fork.evaluate()
+            } catch (error: ArithmeticException) {
+                PointRgb.warnFailure(name, channel, index, "an arithmetic error (${error.message})")
+                return
+            }
+            if (!value.isFinite()) {
+                PointRgb.warnFailure(name, channel, index, if (value.isNaN()) "NaN" else "infinite")
+                return
+            }
+            when (channel) {
+                0 -> red = value
+                1 -> green = value
+                else -> blue = value
+            }
+        }
+        buffer.color(index, formulas.pack(red, green, blue), exact = true)
+    }
+
     companion object {
+        private const val CHANNELS = 3
         private const val MIN_SAMPLES = 4
         private const val VALUE_AXIS = 3
         private const val SAMPLES_PARAM = "samples"

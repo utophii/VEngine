@@ -59,6 +59,7 @@ The Kotlin DSL accepts `display(...)`. [Developer guide](developer-guide.md#disp
 | `textShadow` | `false` | `text` only. Drop shadow under the glyphs |
 | `seeThrough` | `false` | `text` only. Visible through blocks |
 | `particles` | `false` | Also spawn the layer's particles at the same points |
+| `colorTarget` | `none` | `text` only. `none`, `text` or `background`. See [coloring text from the point color](#coloring-text-from-the-point-color) |
 
 Tips:
 
@@ -74,6 +75,45 @@ Tips:
   individually, for example letters that face away from the center of a ring, give the `curve`,
   `surface` or `points` block a normal, per-point angles or `alignToNormal` and set
   `billboard: fixed`. See [orienting display models](parametric-effects.md#orienting-display-models).
+
+## Coloring text from the point color
+
+`colorTarget` lets a `text` display take the color of its point: from `colorOverLife`, the point's
+[own RGB](parametric-effects.md#per-point-rgb), the `gradient` or the layer `color`, in that
+[order](writing-effects.md#which-color-a-point-gets).
+
+| `colorTarget` | Result |
+|---|---|
+| `none` (default) | The MiniMessage line and the configured or vanilla background, exactly as before |
+| `text` | Every glyph of the line is tinted, including fragments with their own `<red>` or `<gradient>`. Content, nesting, decorations and font stay. `background` applies as usual |
+| `background` | The line keeps all its colors. The background takes the point RGB and the alpha of `background`, or 255 when it is not set. `"#00000000"` stays transparent |
+
+```yaml
+id: gradient_labels
+duration: 200
+gradient: ['#FF0000', '#0000FF']
+curve:
+  variables: [t]
+  samples: 4
+  angularSpeed: 0
+  range: [{min: 0, max: 4}]
+  x: 't'
+  y: 0
+  z: 0
+  value: 't / 3'
+display:
+  type: text
+  text: ['<white>A</white>', '<yellow>B</yellow>']
+  colorTarget: background
+  background: '#80000000'
+```
+
+The letters `A`, `B`, `A`, `B` keep their white and yellow. The first background is `#80FF0000`, the
+last `#800000FF` and the two middle ones lie on the gradient between them. With `colorTarget: text`
+the same gradient colors the letters themselves. A point without any color source keeps the
+original look, and a `sizeOverLife` alone never turns colored text or the vanilla plate white.
+The line is parsed once, a color change only recolors the existing models. Other display types
+reject `colorTarget`.
 
 ## Ribbons along curves
 

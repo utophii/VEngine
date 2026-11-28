@@ -159,6 +159,7 @@ duration: 200
 | `normalX` / `normalY` / `normalZ` | number or `String` | - | Direction each fixed display model faces. All three or none. See [orienting display models](#orienting-display-models). |
 | `rotX` / `rotY` / `rotZ` | number or `String` | `0` | Angles of each fixed display model in radians. |
 | `alignToNormal` | `outward` / `inward` | - | `surface` only. Faces each fixed display model along the computed surface normal. |
+| `rgb` | `{r, g, b, range}` | - | Own color of every sample. See [per-point RGB](#per-point-rgb). |
 
 Common fields (`particle`, `color`, `toColor`, `material`, `count`, `offset`, `speed`, `scale`,
 `rotationYaw`, `tiltAxis`, `tiltAngle`, `duration`, `modifiers`) are set at the top level and work
@@ -201,6 +202,63 @@ attached to the same points. Infinite effects can animate individual ages explic
 
 Age formulas must produce finite numbers. A NaN or infinite result fails the frame with
 `Particle age must be finite`. Use `if` to guard invalid divisions or square roots.
+
+### Per-point RGB
+
+An `rgb` block gives every sample its own color from three independent channel formulas.
+Inside them `localX`, `localY` and `localZ` are the sample's local coordinates, the results of
+`x`, `y` and `z` before scale, layer rotation, modifiers and following an entity. The color
+therefore stays attached to the geometry when the effect moves or turns.
+
+```yaml
+id: rgb_surface
+duration: 200
+particle: DUST
+surface:
+  variables: [u, v]
+  samples: [12, 12]
+  angularSpeed: 0
+  range:
+    - {min: 0, max: 1}
+    - {min: 0, max: 1}
+  x: 'u'
+  y: 'v'
+  z: '(u + v) / 2'
+  rgb:
+    r: 'localX'
+    g: 'localY'
+    b: 'localZ'
+display:
+  type: text
+  text: '<bold>●</bold>'
+  colorTarget: text
+  background: '#00000000'
+  particles: true
+```
+
+The point `(0.25, 0.75, 0.5)` gets `#40BF80` both on its glyph and on its `DUST` particle.
+
+| Key | Values | Meaning |
+|---|---|---|
+| `r`, `g`, `b` | number or formula | All three are required. Write `b: 0` for a constant channel |
+| `range` | `unit` (default) or `byte` | Scale of all three channels. `unit` is `0…1`, `byte` is `0…255` |
+
+- The channels see the same variables as the coordinates: the sampling variables with their
+  current phase, `time`, parameters and local functions. `localX`, `localY` and `localZ` take
+  precedence only inside `rgb`. The other formulas resolve those names as before.
+- The `r` key does not define a variable `r`. In `g: 'r / 2'`, `r` is a parameter or `0`.
+- Values are clamped to the range, scaled to `0…255` for `unit`, then rounded half up. `0.5` in
+  `unit` gives 128, and `127.5` in `byte` gives 128. Map coordinates to colors yourself: for a
+  surface in `[-1, 1]` write `r: '(localX + 1) / 2'`.
+- A channel that is NaN, infinite or fails with a division by zero drops the whole RGB of that
+  point in that frame. The point takes the [next color source](writing-effects.md#which-color-a-point-gets),
+  the others keep their colors. One warning names the channel and the first failing point.
+- `colorOverLife` still overrides `rgb`. A `gradient` with `value` colors the points whose RGB failed.
+- When a named atom carries `rgb`, the layers that use it choose the particle, display and
+  `colorTarget`.
+
+The [recipe archive](built-in-primitives.md#optional-recipes) has four complete examples:
+`text_confetti`, `disco_sphere`, `petal_burst` and `rainbow_vortex`.
 
 ### Orienting display models
 
@@ -336,6 +394,7 @@ The `ParametricConfig` builder:
 - `variables(...)`, `samples(...)`, `range(...)`, `ranges(...)`
 - `x(...)`, `y(...)`, `z(...)`, `angularSpeed(...)`
 - `value(formula)`, `age(formula)` - independent spatial gradient and normalized age expressions
+- `rgb(r, g, b, range = PointRgb.Range.UNIT)` - the [per-point RGB](#per-point-rgb) channel formulas
 - `normal(x, y, z)`, `angles(x, y, z)`, `alignToNormal(DisplayOrientation.Side.OUTWARD)` - the
   [display model orientation](#orienting-display-models). One mode per effect, mixing modes throws
 - `default(key, value)`, `defaults(map)`

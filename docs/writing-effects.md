@@ -197,6 +197,24 @@ to `0.01…4`. Colors and size curves are sampled at 64 age steps, with payloads
 These settings control each newly emitted frame. Previously spawned Minecraft particles keep
 their client-side animation and lifetime. This does not edit or remove particles already in flight.
 
+### Which color a point gets
+
+Every point takes the first color source it has:
+
+| Priority | Source | Notes |
+|---|---|---|
+| 1 | `colorOverLife` | By the age of the point or layer |
+| 2 | The point's own RGB | [`rgb` formulas](parametric-effects.md#per-point-rgb) of `curve`, `surface` and `points`, or image colors |
+| 3 | `gradient` | Positioned by `value`, or by drawing order without one. `gradientInterpolation` applies |
+| 4 | `color` | Including the current value of `color.r/g/b` tracks |
+| 5 | The renderer's own look | For example the MiniMessage colors and background of a `text` display |
+
+`rgb`, `gradient` and `value` can be combined: a point whose RGB formula fails in a frame falls
+back to the gradient. `age` and `sizeOverLife` work the same way whatever the color source is.
+Formula RGB reaches dust particles with 8 bits per channel. Image colors are rounded to 5 bits per
+channel so their payloads can be reused. `text` displays use the point color only when
+[`colorTarget`](display-entities.md#coloring-text-from-the-point-color) is set.
+
 ### Display entities
 
 Add a `display:` block to a layer and it places an item, block or text model at every point

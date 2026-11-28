@@ -82,20 +82,28 @@ class ParticleBuffer(private var base: Location) {
     // gradient value at index
     fun valueAt(index: Int): Double = if (valued) values[index] else NO_VALUE
 
-    // assigns the RGB color (0xRRGGBB) of the particle at index
-    fun color(index: Int, rgb: Int) {
+    // assigns the RGB color (0xRRGGBB) of the particle at index.
+    // Exact colors reach particles with 8 bits per channel
+    fun color(index: Int, rgb: Int, exact: Boolean = false) {
         if (!colored) {
             colored = true
             colors.fill(NO_COLOR, 0, count)
         }
-        colors[index] = rgb and RGB_MASK
+        colors[index] = (rgb and RGB_MASK) or (if (exact) EXACT_FLAG else 0)
     }
 
     // true once the effect assigned at least one color this frame
     fun hasColors(): Boolean = colored
 
     // RGB at index, or -1 when the particle has none
-    fun colorAt(index: Int): Int = if (colored) colors[index] else NO_COLOR
+    fun colorAt(index: Int): Int {
+        if (!colored) return NO_COLOR
+        val stored = colors[index]
+        return if (stored == NO_COLOR) NO_COLOR else stored and RGB_MASK
+    }
+
+    // true when the color at index came from per-point RGB formulas
+    fun isExactColor(index: Int): Boolean = colored && colors[index] != NO_COLOR && colors[index] and EXACT_FLAG != 0
 
     // assigns normalized age
     fun age(index: Int, value: Double) {
@@ -189,6 +197,7 @@ class ParticleBuffer(private var base: Location) {
         private const val NO_VALUE = Double.NaN
         const val NO_COLOR = -1
         private const val RGB_MASK = 0xFFFFFF
+        private const val EXACT_FLAG = 0x1000000
         const val QUATERNION = 4
     }
 }

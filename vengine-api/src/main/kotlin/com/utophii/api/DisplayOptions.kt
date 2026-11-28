@@ -37,6 +37,10 @@ import org.bukkit.util.Vector
  * @property textShadow draws text with a drop shadow
  * @property seeThrough TEXT is visible through blocks
  * @property withParticles also spawn the layer's particles at the same points
+ * @property colorTarget where a TEXT model shows the point color: [ColorTarget.NONE] keeps the MiniMessage colors and
+ *   the configured background, [ColorTarget.TEXT] tints every glyph, [ColorTarget.BACKGROUND] fills the background
+ *   with the point RGB and the alpha of [textBackground] (255 when it is null). The point color is the first of
+ *   colorOverLife, the point's own RGB, the gradient and the layer color. A point without any keeps the original look
  */
 @OptIn(ExperimentalVersionOverloading::class)
 data class DisplayOptions(
@@ -62,10 +66,15 @@ data class DisplayOptions(
     @IntroducedAt("0.1.2") val width: List<Float> = listOf(DEFAULT_PIXEL_SIZE.toFloat()),
     @IntroducedAt("0.1.2") val opacity: List<Float> = listOf(1f),
     @IntroducedAt("0.1.2") val normal: Vector = Vector(0, 1, 0),
+    @IntroducedAt("0.1.2") val colorTarget: ColorTarget = ColorTarget.NONE,
 ) {
     enum class Type { ITEM, BLOCK, TEXT, PIXEL, RIBBON }
 
+    // part of a TEXT model that takes the point color
+    enum class ColorTarget { NONE, TEXT, BACKGROUND }
+
     init {
+        require(colorTarget == ColorTarget.NONE || type == Type.TEXT) { "colorTarget applies only to TEXT displays" }
         if (type == Type.RIBBON) {
             require(width.isNotEmpty() && width.all { it.isFinite() && it >= 0f }) { "Ribbon widths must be finite and nonnegative" }
             require(opacity.isNotEmpty() && opacity.all { it in 0f..1f }) { "Ribbon opacity must be between 0 and 1" }

@@ -123,6 +123,7 @@ player.location.playEffect("basic") {
 | `viewRange` | `null` | Render distance multiplier (`1.0` = 64 blocks), `null` = engine view distance. |
 | `shadowRadius` / `shadowStrength` | `0.0` / `1.0` | Ground shadow. |
 | `textBackground` / `textShadow` / `seeThrough` | `null` / `false` / `false` | `TEXT` styling. |
+| `colorTarget` | `NONE` | `TEXT` only. `TEXT` tints the glyphs and `BACKGROUND` the background with the point color. See [coloring text](display-entities.md#coloring-text-from-the-point-color). |
 | `withParticles` | `false` | Also spawn the effect's particles at the same points. |
 
 Notes:

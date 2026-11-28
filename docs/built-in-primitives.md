@@ -20,6 +20,16 @@ uses `torus`, `sphere` and `helix`. Imported shapes need their assets in `plugin
 available from the [shape archive](https://github.com/utophii/VEngine/tree/main/vengine-core/src/test/resources/shapes).
 Copying the full recipe and shape archives restores the old catalog when desired.
 
+Four recipes show [per-point RGB](parametric-effects.md#per-point-rgb) with tinted `text`
+displays. Play them a few blocks above the ground:
+
+| Recipe | What it shows |
+|---|---|
+| `text_confetti` | A popper of tumbling squares, each with its own random saturated hue |
+| `disco_sphere` | Outward-facing tiles colored by their position on a sphere that turns with a `rotationYaw` track |
+| `petal_burst` | Pink petals and dark shards with dust trails of exactly the same color |
+| `rainbow_vortex` | A spiral of arrows that point along their motion, colored by their current angle |
+
 | Former names | Configurable mechanism |
 |---|---|
 | `sphere` | `points`, with Fibonacci sampling formulas |

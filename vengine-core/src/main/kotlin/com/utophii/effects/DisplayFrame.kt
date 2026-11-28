@@ -23,15 +23,28 @@ internal class DisplayFrame(
     private val sizes: FloatArray?,
     // x y z w model rotation per point from the geometry, NaN x marks a point without one
     orientations: FloatArray? = null,
+    // per point, true when colors holds a color from colorOverLife, an own RGB or the gradient
+    private val sourced: BooleanArray? = null,
 ) {
     private val orientations = orientations?.takeIf { display.acceptsPointOrientation }
     private val baseColor = if (display.usesPixelBackground) display.pixelColor(opts) else 0
+    private val tinted = display.type == DisplayOptions.Type.TEXT && display.colorTarget != DisplayOptions.ColorTarget.NONE
+    private val layerColor = opts.color?.asARGB()
     var maxSegmentRadius = 0.0
         private set
     private val segments = if (display.type == DisplayOptions.Type.RIBBON) ribbonSegments() else null
     val count = segments?.size ?: points.size.coerceAtMost(DisplayEntityPool.MAX_DISPLAYS)
 
     fun position(index: Int): Location = segments?.get(index)?.midpoint ?: points[index]
+
+    // true when a TEXT model with a color target has a color at index: colorOverLife, own RGB, gradient or layer color
+    fun hasTint(index: Int): Boolean = tinted && (pointSourced(index) || layerColor != null)
+
+    // ARGB of the point color, valid when hasTint is true
+    fun tint(index: Int): Int = if (pointSourced(index)) colors!![index] else layerColor ?: 0
+
+    private fun pointSourced(index: Int): Boolean =
+        colors != null && sourced != null && index < sourced.size && sourced[index]
     fun color(index: Int): Int = segments?.get(index)?.color ?: colors?.get(index) ?: baseColor
     fun transform(index: Int): Transformation = segments?.get(index)?.transform
         ?: DisplayEntityPool.modelTransformation(display, opts, index, time, frameRotation, sizes?.get(index) ?: 1f,

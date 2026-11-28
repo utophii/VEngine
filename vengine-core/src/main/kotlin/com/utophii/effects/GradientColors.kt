@@ -7,7 +7,8 @@ import org.bukkit.Particle
 
 // per-particle spatial/lifetime appearance of one running effect. Gradients and ages use STEPS samples.
 // Gradient payloads are reused without per-particle allocations after warmup. Own colors use
-// PALETTE_BITS per channel. Combining them with size uses a bounded cache.
+// PALETTE_BITS per channel, exact own colors from RGB formulas keep 8 bits. Both exact colors and
+// combinations with size use a bounded cache
 class GradientColors {
     private var key: Key? = null
     private val stepColors = IntArray(STEPS)
@@ -26,6 +27,9 @@ class GradientColors {
     // payload and ARGB color of every particle of the current frame
     private var data = arrayOfNulls<Any>(0)
     private var argb = IntArray(0)
+
+    // true where colorOverLife, an own color or the gradient colors the particle, the layer color is not counted
+    private var sourced = BooleanArray(0)
     private var colorsParticles = false
 
     // samples the frame
@@ -42,6 +46,7 @@ class GradientColors {
             data = arrayOfNulls(count)
             argb = IntArray(count)
             sizes = FloatArray(count)
+            sourced = BooleanArray(count)
         }
         // particles without an own color and without a gradient keep the layer color
         val fallbackData = if (opts.gradient.isEmpty()) {
@@ -53,6 +58,8 @@ class GradientColors {
         val last = (count - 1).coerceAtLeast(1).toDouble()
         for (index in 0 until count) {
             val rgb = if (own) buffer.colorAt(index) else ParticleBuffer.NO_COLOR
+            val exact = rgb != ParticleBuffer.NO_COLOR && buffer.isExactColor(index)
+            sourced[index] = opts.colorOverLife.isNotEmpty() || rgb != ParticleBuffer.NO_COLOR || opts.gradient.isNotEmpty()
             val age = buffer.ageAt(index).takeUnless(Double::isNaN) ?: defaultAge
             val ageStep = step(age)
             sizes[index] = lifeSizes[ageStep]
@@ -63,7 +70,8 @@ class GradientColors {
                 }
                 rgb != ParticleBuffer.NO_COLOR -> {
                     argb[index] = OPAQUE or rgb
-                    data[index] = paletteEntry(rgb, opts)
+                    // exact payloads are sized here
+                    data[index] = if (exact) sizedEntry(OPAQUE or rgb, ageStep, opts) else paletteEntry(rgb, opts)
                 }
                 opts.gradient.isEmpty() -> {
                     argb[index] = fallbackArgb
@@ -79,7 +87,7 @@ class GradientColors {
                     } else stepData[step]
                 }
             }
-            if (opts.sizeOverLife.isNotEmpty() && opts.colorOverLife.isEmpty() && isDust(opts) &&
+            if (opts.sizeOverLife.isNotEmpty() && opts.colorOverLife.isEmpty() && isDust(opts) && !exact &&
                 (rgb != ParticleBuffer.NO_COLOR || opts.gradient.isEmpty())
             ) {
                 // Use the base payload's color to preserve own-color quantization and dust defaults.
@@ -104,6 +112,9 @@ class GradientColors {
 
     // ARGB colors of the resolved frame, for PIXEL displays
     fun argb(): IntArray = argb
+
+    // per particle, true when its ARGB comes from colorOverLife, an own color or the gradient
+    fun sourced(): BooleanArray = sourced
 
     private fun rebuild(opts: EffectOptions) {
         val next = Key(opts.gradient, opts.particle, opts.dustSize, opts.toColor, opts.gradientInterpolation, opts.colorOverLife, opts.sizeOverLife)

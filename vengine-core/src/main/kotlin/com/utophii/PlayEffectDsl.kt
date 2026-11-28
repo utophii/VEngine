@@ -4,6 +4,7 @@ import com.utophii.engine.FXEngine
 import com.utophii.effects.DisplayOrientation
 import com.utophii.effects.ParamRange
 import com.utophii.effects.ParametricEffect
+import com.utophii.effects.PointRgb
 import com.utophii.math.EasingType
 import com.utophii.math.ExpressionFunctions
 import com.utophii.math.MathUtils
@@ -356,6 +357,7 @@ class ParametricConfig {
     private var ageFormula: String? = null
     private var angularSpeed = DEFAULT_ANGULAR_SPEED
     private var orientation: DisplayOrientation? = null
+    private var rgbFormulas: PointRgb? = null
     private val formulaDefaults = linkedMapOf<String, Double>()
     private val formulaFunctions = linkedMapOf<String, String>()
     private val optionsConfig = EffectConfig()
@@ -411,6 +413,12 @@ class ParametricConfig {
 
     fun angularSpeed(value: Double) {
         angularSpeed = value
+    }
+
+    // own color of every sample, the YAML rgb block. localX, localY and localZ are the sample's local coordinates
+    // before scale, rotation and modifiers. UNIT channels are 0..1, BYTE channels 0..255
+    fun rgb(r: String, g: String, b: String, range: PointRgb.Range = PointRgb.Range.UNIT) {
+        rgbFormulas = PointRgb(r, g, b, range)
     }
 
     // faces each fixed display model's local +Z along this direction, the YAML normalX/normalY/normalZ
@@ -482,6 +490,7 @@ class ParametricConfig {
             valueFormula = valueFormula,
             ageFormula = ageFormula,
             orientation = orientation,
+            rgb = rgbFormulas,
         )
     }
 

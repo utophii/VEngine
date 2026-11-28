@@ -4,7 +4,6 @@ import com.utophii.api.DisplayOptions
 import com.utophii.api.EffectOptions
 import com.utophii.engine.EffectScheduler
 import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.Color
 import org.bukkit.Location
 import org.bukkit.Material
@@ -27,6 +26,11 @@ class DisplayEntityPool(private val scheduler: EffectScheduler) {
 
     // ARGB pixel color last applied to each entity
     private var lastColors = IntArray(0)
+
+    // point color last applied to each TEXT model with a color target, and whether it had one
+    private var lastTints = IntArray(0)
+    private var lastTinted = BooleanArray(0)
+    private var lines: TextLines? = null
     private val scratch = Location(null, 0.0, 0.0, 0.0)
 
     // matches the entity set to positions
@@ -41,6 +45,7 @@ class DisplayEntityPool(private val scheduler: EffectScheduler) {
         colors: IntArray? = null,
         sizes: FloatArray? = null,
         orientations: FloatArray? = null,
+        sourced: BooleanArray? = null,
     ) {
         val previous = look
         if (previous != null && previous.type != display.type) {
@@ -48,35 +53,43 @@ class DisplayEntityPool(private val scheduler: EffectScheduler) {
         }
         val lookChanged = look?.let { !sameLook(it, display) } ?: false
         look = display
+        if (display.type == DisplayOptions.Type.TEXT) lines = TextLines.of(lines, display)
 
-        val frame = DisplayFrame(positions, opts, display, time, frameRotation, colors, sizes, orientations)
+        val frame = DisplayFrame(positions, opts, display, time, frameRotation, colors, sizes, orientations, sourced)
         val target = frame.count
         shrinkTo(target)
         ensurePositionCapacity(target)
         if (lookChanged) {
             entities.forEachIndexed { index, entity -> applyLook(entity, display, index) }
         }
+        val tints = display.type == DisplayOptions.Type.TEXT && display.colorTarget != DisplayOptions.ColorTarget.NONE
 
         val interpolation = display.interpolationTicks.coerceIn(0, DisplayOptions.MAX_INTERPOLATION_TICKS)
         for (index in 0 until target) {
             val position = frame.position(index)
             val transform = frame.transform(index)
             val color = frame.color(index)
+            val tinted = frame.hasTint(index)
+            val tint = if (tinted) frame.tint(index) else 0
             if (index >= entities.size) {
-                spawn(position, display, transform, index, opts, color) ?: return
+                spawn(position, display, transform, index, opts, color, tinted, tint) ?: return
                 continue
             }
             val entity = entities[index]
             if (!entity.isValid) {
                 // killed externally
                 entity.remove()
-                respawn(index, position, display, transform, opts, color)
+                respawn(index, position, display, transform, opts, color, tinted, tint)
                 continue
             }
             moveIfChanged(entity, index, position)
             if (display.usesPixelBackground && (lookChanged || lastColors[index] != color)) {
                 (entity as? TextDisplay)?.backgroundColor = Color.fromARGB(color)
                 lastColors[index] = color
+            }
+            // only the color of the parsed component or the background changes, the line is not parsed again
+            if (tints && (lookChanged || lastTinted[index] != tinted || tinted && lastTints[index] != tint)) {
+                (entity as? TextDisplay)?.let { text -> applyTint(text, display, index, tinted, tint) }
             }
             if (transform != lastTransforms[index]) {
                 entity.interpolationDuration = interpolation
@@ -95,8 +108,17 @@ class DisplayEntityPool(private val scheduler: EffectScheduler) {
         look = null
     }
 
-    private fun spawn(position: Location, display: DisplayOptions, transform: Transformation, index: Int, opts: EffectOptions, color: Int): Display? {
-        val entity = create(position, display, transform, index, opts, color) ?: return null
+    private fun spawn(
+        position: Location,
+        display: DisplayOptions,
+        transform: Transformation,
+        index: Int,
+        opts: EffectOptions,
+        color: Int,
+        tinted: Boolean,
+        tint: Int,
+    ): Display? {
+        val entity = create(position, display, transform, index, opts, color, tinted, tint) ?: return null
         entities.add(entity)
         lastTransforms.add(transform)
         rememberPosition(index, position)
@@ -104,8 +126,17 @@ class DisplayEntityPool(private val scheduler: EffectScheduler) {
         return entity
     }
 
-    private fun respawn(index: Int, position: Location, display: DisplayOptions, transform: Transformation, opts: EffectOptions, color: Int) {
-        val entity = create(position, display, transform, index, opts, color) ?: return
+    private fun respawn(
+        index: Int,
+        position: Location,
+        display: DisplayOptions,
+        transform: Transformation,
+        opts: EffectOptions,
+        color: Int,
+        tinted: Boolean,
+        tint: Int,
+    ) {
+        val entity = create(position, display, transform, index, opts, color, tinted, tint) ?: return
         entities[index] = entity
         lastTransforms[index] = transform
         rememberPosition(index, position)
@@ -119,6 +150,8 @@ class DisplayEntityPool(private val scheduler: EffectScheduler) {
         index: Int,
         opts: EffectOptions,
         color: Int,
+        tinted: Boolean,
+        tint: Int,
     ): Display? {
         val world = position.world ?: return null
         val type = when (display.type) {
@@ -135,6 +168,8 @@ class DisplayEntityPool(private val scheduler: EffectScheduler) {
             if (entity is TextDisplay && display.usesPixelBackground) {
                 entity.backgroundColor = Color.fromARGB(color)
             }
+            // the first metadata a viewer receives already holds the current point color
+            if (entity is TextDisplay) applyTint(entity, display, index, tinted, tint)
             if (opts.receivers.isNotEmpty()) {
                 entity.isVisibleByDefault = false
                 opts.receivers.forEach { player -> if (player.isOnline) player.showEntity(scheduler.plugin, entity) }
@@ -166,13 +201,29 @@ class DisplayEntityPool(private val scheduler: EffectScheduler) {
                 entity.text(Component.text(PIXEL_TEXT))
                 entity.isDefaultBackground = false
             } else {
-                val line = display.text.takeIf { it.isNotEmpty() }?.let { it[index % it.size] } ?: ""
-                entity.text(MINI_MESSAGE.deserialize(line))
+                entity.text(TextLines.of(lines, display).also { lines = it }.line(index))
                 entity.isShadowed = display.textShadow
                 entity.isSeeThrough = display.seeThrough
                 entity.isDefaultBackground = display.textBackground == null
                 entity.backgroundColor = display.textBackground
             }
+        }
+    }
+
+    // recolors the glyphs or the background of an existing TEXT model
+    private fun applyTint(entity: TextDisplay, display: DisplayOptions, index: Int, tinted: Boolean, tint: Int) {
+        if (display.type != DisplayOptions.Type.TEXT || display.colorTarget == DisplayOptions.ColorTarget.NONE) return
+        lastTinted[index] = tinted
+        lastTints[index] = tint
+        val text = TextLines.of(lines, display).also { lines = it }
+        if (TextLines.tintsText(display)) {
+            entity.text(text.content(display, index, tinted, tint))
+        } else if (tinted) {
+            entity.isDefaultBackground = false
+            entity.backgroundColor = Color.fromARGB(TextLines.background(display, tint))
+        } else {
+            entity.isDefaultBackground = display.textBackground == null
+            entity.backgroundColor = display.textBackground
         }
     }
 
@@ -218,6 +269,10 @@ class DisplayEntityPool(private val scheduler: EffectScheduler) {
         if (lastColors.size < size) {
             lastColors = lastColors.copyOf(size)
         }
+        if (lastTints.size < size) {
+            lastTints = lastTints.copyOf(size)
+            lastTinted = lastTinted.copyOf(size)
+        }
     }
 
     private fun itemMaterial(material: Material): Material = if (material.isItem) material else Material.AMETHYST_SHARD
@@ -237,7 +292,6 @@ class DisplayEntityPool(private val scheduler: EffectScheduler) {
 
         // a pixel is a text display whose only glyph is a space, so only its background shows
         const val PIXEL_TEXT = " "
-        private val MINI_MESSAGE = MiniMessage.miniMessage()
 
         // model transform for point index, shared by the server-side and the packet-based pools.
         // The rotation is frameRotation * pointRotation * display rotation, the rightmost acting first.

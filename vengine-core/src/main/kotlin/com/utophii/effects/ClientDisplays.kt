@@ -12,6 +12,7 @@ import java.util.concurrent.ConcurrentHashMap
 interface ClientDisplays {
     // colors, when given, holds one ARGB color per position for PIXEL models
     // orientations, when given, holds x y z w of each fixed model's rotation
+    // sourced, when given, marks the colors that come from colorOverLife, an own RGB or the gradient
     fun sync(
         positions: List<Location>,
         opts: EffectOptions,
@@ -21,6 +22,7 @@ interface ClientDisplays {
         colors: IntArray? = null,
         sizes: FloatArray? = null,
         orientations: FloatArray? = null,
+        sourced: BooleanArray? = null,
     )
 
     fun clear()

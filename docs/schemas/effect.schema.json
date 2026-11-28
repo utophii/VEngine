@@ -579,9 +579,41 @@
         },
         "normal": {
           "$ref": "#/$defs/vector"
+        },
+        "colorTarget": {
+          "type": "string",
+          "enum": [
+            "none",
+            "text",
+            "background",
+            "NONE",
+            "TEXT",
+            "BACKGROUND"
+          ],
+          "description": "Text only: none keeps the MiniMessage colors and background, text tints every glyph with the point color, background fills the background with the point RGB and the alpha of background."
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "text",
+              "TEXT"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "colorTarget"
+          ]
+        }
+      }
     },
     "keyframe": {
       "type": "object",
@@ -933,6 +965,9 @@
             "INWARD"
           ],
           "description": "Surface only: faces each fixed display model along normalize(dP/du x dP/dv), or the opposite side with inward."
+        },
+        "rgb": {
+          "$ref": "#/$defs/rgb"
         }
       },
       "additionalProperties": false,
@@ -1243,6 +1278,9 @@
             "rotZ": {
               "$ref": "#/$defs/formula",
               "description": "Rotation of each fixed display model around Z in radians, composed like display.rotation. Missing components are 0."
+            },
+            "rgb": {
+              "$ref": "#/$defs/rgb"
             }
           },
           "allOf": [
@@ -1842,6 +1880,40 @@
           ]
         }
       ]
+    },
+    "rgb": {
+      "type": "object",
+      "description": "Own color of every point. localX, localY and localZ are the point's local coordinates before any transform.",
+      "properties": {
+        "r": {
+          "$ref": "#/$defs/formula",
+          "description": "Red channel."
+        },
+        "g": {
+          "$ref": "#/$defs/formula",
+          "description": "Green channel."
+        },
+        "b": {
+          "$ref": "#/$defs/formula",
+          "description": "Blue channel."
+        },
+        "range": {
+          "type": "string",
+          "enum": [
+            "unit",
+            "byte",
+            "UNIT",
+            "BYTE"
+          ],
+          "description": "Scale of all three channels: unit is 0..1 (default), byte is 0..255. Values are clamped, then rounded half up."
+        }
+      },
+      "required": [
+        "r",
+        "g",
+        "b"
+      ],
+      "additionalProperties": false
     },
     "orientationRules": {
       "$comment": "One orientation per geometry block. A normal needs all three components.",

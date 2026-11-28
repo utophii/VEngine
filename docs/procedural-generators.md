@@ -24,6 +24,7 @@ the former built-in effects.
 | `output.age` | Optional normalized particle age, clamped to 0 through 1 |
 | `output.spin` | Optional local Y rotation before the normal layer orientation, in radians |
 | `output.yaw` | Optional additional rotation around the vertical axis, in radians |
+| `output.rgb` | `points` only. Own color of every point, see [colors at points](#colors-at-points) |
 
 `time` is the current effect or layer tick, `duration` is its runtime duration, `index` is the
 zero-based sample number and `count` is the resolved sample count. `index` and `count` are
@@ -88,6 +89,39 @@ moving. The `yaw` and `spin` outputs turn the oriented models together with the 
 move. A point skipped for a non-finite coordinate takes its orientation with it. Automatic
 `alignToNormal` needs a surface and is not available here. The other generators do not accept
 orientation outputs.
+
+### Colors at points
+
+`output.rgb` works like the [`rgb` block of curves and surfaces](parametric-effects.md#per-point-rgb).
+`localX`, `localY` and `localZ` are the point's `output.x`, `output.y` and `output.z` before
+`output.spin`, `output.yaw` and the layer transform. The channels also see `index`, `count`,
+`duration`, `time`, parameters and local functions.
+
+```yaml
+id: rgb_bytes
+duration: 100
+particle: DUST
+points:
+  samples: 3
+  output:
+    x: 'index'
+    y: 0
+    z: 0
+    rgb:
+      range: byte
+      r: '17 + index'
+      g: 34
+      b: 51
+display:
+  type: pixel
+  particles: true
+```
+
+The points are `#112233`, `#122233` and `#132233`, both as dust and as pixels. Cached geometry
+stays cached when only the colors change: with `time` only in `rgb`, every frame gets new colors
+without recalculating the points. A point skipped for a non-finite coordinate takes its color
+with it, the others keep theirs. `rgb` directly under `points`, or in `ode`, `iteration` and
+`field` outputs, is a load error.
 
 ## Differential equations
 
