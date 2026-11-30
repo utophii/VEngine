@@ -28,6 +28,7 @@ import java.util.logging.Logger
 // - vengine{effect=basic;scale=2;duration=60;p.radius=3} @target
 // plays a VEngine effect at every target of the line. Entity targets are followed when the effect has a
 // follow: block, follow=false keeps it where the entity stood.
+// color=#1a14BF;toColor=9CEBFF override the effect's colors for this play only
 // audience=@PIR{r=30} limits who receives each play, the players are chosen once per target when it starts
 class VEnginePlayMechanic(
     executor: SkillExecutor,
@@ -42,9 +43,11 @@ class VEnginePlayMechanic(
     private val duration: PlaceholderDouble? = config.getString(arrayOf("duration", "d"))?.let(PlaceholderDouble::of)
     private val follow: Boolean = config.getBoolean(arrayOf("follow", "f"), true)
     private val parameters: Map<String, PlaceholderDouble> = parseParameters(config)
-    // null when the line has no toColor, an empty value is still a written argument
+    // null when the line has no color or toColor, an empty value is still a written argument
+    private val color: PlaceholderString? = config.getPlaceholderString(arrayOf(COLOR_KEY), null)
     private val toColor: PlaceholderString? = config.getPlaceholderString(arrayOf(TO_COLOR_KEY), null)
-    // a passive skill repeats the same bad value every tick, so the line warns once until MythicMobs reloads it
+    // a passive skill repeats the same bad value every tick, so each argument warns once until MythicMobs reloads it
+    private val colorWarned = AtomicBoolean(false)
     private val toColorWarned = AtomicBoolean(false)
     // null without audience=, every player in range then sees the effect as before
     private val audience: MythicAudience? = MythicAudience.parse(config, executor)
@@ -132,25 +135,36 @@ class VEnginePlayMechanic(
         if (parameters.isNotEmpty()) {
             builder.parameters(parameters.mapValues { (_, placeholder) -> value(placeholder) })
         }
-        // read for this target only, the color belongs to this play and never to the mechanic or the effect
-        toColor?.let { placeholder ->
-            val raw = placeholder.get(context).orEmpty()
-            val color = parseHexColor(raw)
-            if (color != null) {
-                builder.toColor(color)
-            } else if (toColorWarned.compareAndSet(false, true)) {
-                logger.warning(
-                    "Effect '${effect.name}': toColor '$raw' is not a hex color (expected RRGGBB or #RRGGBB), " +
-                        "using the effect's own end color. Line: ${config.line}",
-                )
-            }
-        }
+        // read for this target only, the colors belong to this play and never to the mechanic or the effect
+        color?.let { readColor(it, context, effect, COLOR_KEY, "start color", colorWarned)?.let(builder::color) }
+        toColor?.let { readColor(it, context, effect, TO_COLOR_KEY, "end color", toColorWarned)?.let(builder::toColor) }
         return builder
+    }
+
+    // null and one warning per line when the value is not a hex color, the effect's own color is then used
+    private fun readColor(
+        placeholder: PlaceholderString,
+        context: PlaceholderContext,
+        effect: ParticleEffect,
+        key: String,
+        role: String,
+        warned: AtomicBoolean,
+    ): Color? {
+        val raw = placeholder.get(context).orEmpty()
+        val color = parseHexColor(raw)
+        if (color == null && warned.compareAndSet(false, true)) {
+            logger.warning(
+                "Effect '${effect.name}': $key '$raw' is not a hex color (expected RRGGBB or #RRGGBB), " +
+                    "using the effect's own $role. Line: ${config.line}",
+            )
+        }
+        return color
     }
 
     private companion object {
         const val PARAMETER_PREFIX = "p."
         const val DEFAULT_ATOM_DURATION_TICKS = 60L
+        const val COLOR_KEY = "color"
         const val TO_COLOR_KEY = "toColor"
 
         // MythicMobs lowercases keys, the raw line still has the case effect parameters are written in

@@ -24,6 +24,7 @@ SkeletonKingRoar:
 | `duration` | `d` | effect's own | Ticks. Formula atoms (single-shape effects) default to 60 |
 | `follow` | `f` | `true` | Entity targets are followed when the effect has a [`follow:` block](following-entities.md). `false` plays it where the entity stood |
 | `p.<name>` | - | - | Sets an effect parameter, e.g. `p.radius=3` |
+| `color` | - | effect's own | Color of `DUST`, start color of `DUST_COLOR_TRANSITION`, `RRGGBB` or `#RRGGBB`. [Details](#colors-for-one-cast) |
 | `toColor` | - | effect's own | End color of `DUST_COLOR_TRANSITION` particles, `RRGGBB` or `#RRGGBB` |
 | `audience` | - | everyone in range | Players who receive the effect, [MythicMobs audience syntax](#who-sees-the-effect) |
 
@@ -36,25 +37,41 @@ The mechanic is also available as `vfx{...}`.
   e.g. `scale=<caster.level>/10` or `p.radius=<caster.hp>/5`.
 - Parameter names keep their case (`p.majorRadius=2` sets `majorRadius`).
 
-### End color of a dust transition
+### Colors for one cast
 
-`toColor` sets the color that `DUST_COLOR_TRANSITION` particles fade to, for this cast only.
-It takes six hex digits with an optional `#` (`#00aBcD`, `00ABCD`), and blanks around the value
-are ignored. Like `effect`, it accepts MythicMobs placeholders, so every player can have their own
-color with one effect file:
+`color` and `toColor` replace the colors of the effect for this cast only. `color` is the color of
+`DUST` and the start color of `DUST_COLOR_TRANSITION`, `toColor` is the color that
+`DUST_COLOR_TRANSITION` fades to. Both take six hex digits with an optional `#` (`#00aBcD`,
+`00ABCD`), and blanks around the value are ignored. Like `effect`, they accept MythicMobs
+placeholders, so every player can have their own colors with one effect file:
 
 ```yaml
-- vengine{effect=fairy_wings;p.tint=16711680;toColor=<caster.var.user_color_uid2>} @self
+- vengine{effect=fairy_wings;color=<caster.var.user_color_uid>;toColor=<caster.var.user_color_uid2>} @self
 ```
 
-- The value is read once per target when the effect starts. Changing the variable later affects
-  the next cast, an effect that is already playing keeps its color.
-- It replaces the `toColor` of the effect and of all its layers. The start color still comes from
-  the effect, for example from `color` or a `points.output.rgb` formula. Other particle types
-  are not changed.
-- Without `toColor` the effect's own end colors are used. An empty value, an unresolved
-  placeholder or another format (`#ABC`, `#11223344`, `#12GG56`) also falls back to them and
-  prints one console warning per skill line until MythicMobs reloads.
+- Argument names are not case sensitive in a skill line, so `Color=` works as well as `color=`.
+- The values are read once per target when the effect starts. Changing the variable later affects
+  the next cast, an effect that is already playing keeps its colors.
+- Each one replaces the matching color of the effect and of all its layers, the same as writing
+  `color:` or `toColor:` in its YAML. The other one still comes from the effect. `color` also
+  reaches everything else that reads `color:`, such as `ENTITY_EFFECT` particles and display
+  colors. `toColor` only changes `DUST_COLOR_TRANSITION`.
+- Colors chosen per point win over `color`: a `points.output.rgb` formula, `gradient` and
+  `colorOverLife`. A color animation track overrides the channels it animates. Remove them from
+  the effect when the start color should come from the skill.
+- Without the argument the effect's own color is used. An empty value, an unresolved placeholder
+  or another format (`#ABC`, `#11223344`, `#12GG56`) also falls back to it and prints one console
+  warning per argument and skill line until MythicMobs reloads.
+- Inside the effect's YAML, keys are case sensitive. `Color:` is not `color:`, it is silently
+  ignored, and dust without a color is drawn red. Write the fallback colors for `/ve play` and for
+  casts without the arguments in lower case:
+
+  ```yaml
+  particle: DUST_COLOR_TRANSITION
+  color: '#1a14BF'
+  toColor: '#9CEBFF'
+  ```
+
 - PlaceholderAPI placeholders inside the effect's YAML are read for the target player, or for the
   caster when the target is not a player.
 
