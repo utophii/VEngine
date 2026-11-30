@@ -18,9 +18,12 @@ import io.lumine.mythic.bukkit.BukkitAdapter
 import io.lumine.mythic.core.skills.SkillExecutor
 import io.lumine.mythic.core.skills.SkillMechanic
 import io.lumine.mythic.core.skills.placeholders.PlaceholderContext
+import org.bukkit.Color
 import org.bukkit.Location
 import org.bukkit.entity.Player
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.logging.Logger
 
 // - vengine{effect=basic;scale=2;duration=60;p.radius=3} @target
 // plays a VEngine effect at every target of the line. Entity targets are followed when the effect has a
@@ -31,12 +34,17 @@ class VEnginePlayMechanic(
     line: String,
     config: MythicLineConfig,
     private val tracker: MythicEffectTracker,
+    private val logger: Logger,
 ) : SkillMechanic(executor, file, line, config), ITargetedEntitySkill, ITargetedLocationSkill {
     private val effect: PlaceholderString = config.getPlaceholderString(arrayOf("effect", "e"), "")
     private val scale: PlaceholderDouble? = config.getString(arrayOf("scale", "s"))?.let(PlaceholderDouble::of)
     private val duration: PlaceholderDouble? = config.getString(arrayOf("duration", "d"))?.let(PlaceholderDouble::of)
     private val follow: Boolean = config.getBoolean(arrayOf("follow", "f"), true)
     private val parameters: Map<String, PlaceholderDouble> = parseParameters(config)
+    // null when the line has no toColor, an empty value is still a written argument
+    private val toColor: PlaceholderString? = config.getPlaceholderString(arrayOf(TO_COLOR_KEY), null)
+    // a passive skill repeats the same bad value every tick, so the line warns once until MythicMobs reloads it
+    private val toColorWarned = AtomicBoolean(false)
 
     init {
         // effects touch entities and the Bukkit scheduler
@@ -93,12 +101,26 @@ class VEnginePlayMechanic(
         if (parameters.isNotEmpty()) {
             builder.parameters(parameters.mapValues { (_, placeholder) -> value(placeholder) })
         }
+        // read for this target only, the color belongs to this play and never to the mechanic or the effect
+        toColor?.let { placeholder ->
+            val raw = placeholder.get(context).orEmpty()
+            val color = parseHexColor(raw)
+            if (color != null) {
+                builder.toColor(color)
+            } else if (toColorWarned.compareAndSet(false, true)) {
+                logger.warning(
+                    "Effect '${effect.name}': toColor '$raw' is not a hex color (expected RRGGBB or #RRGGBB), " +
+                        "using the effect's own end color. Line: ${config.line}",
+                )
+            }
+        }
         return builder
     }
 
     private companion object {
         const val PARAMETER_PREFIX = "p."
         const val DEFAULT_ATOM_DURATION_TICKS = 60L
+        const val TO_COLOR_KEY = "toColor"
 
         // MythicMobs lowercases keys, the raw line still has the case effect parameters are written in
         val PARAMETER_KEY = Regex("""[{;]\s*p\.([A-Za-z0-9_]+)\s*=""")
@@ -121,3 +143,11 @@ class VEnginePlayMechanic(
 // what MythicMobs placeholders like <target.name> or <caster.level> are read against
 internal fun placeholderContext(data: SkillMetadata, entity: AbstractEntity?, location: AbstractLocation): PlaceholderContext =
     PlaceholderContext.builder().meta(data).caster(data.caster).entity(entity).location(location).build()
+
+private val HEX_COLOR = Regex("#?([0-9A-Fa-f]{6})")
+
+// "#RRGGBB" or "RRGGBB" with surrounding blanks, anything else (empty, unresolved placeholders, short forms) is null
+internal fun parseHexColor(raw: String): Color? =
+    HEX_COLOR.matchEntire(raw.trim())?.groupValues?.get(1)?.toInt(HEX_RADIX)?.let(Color::fromRGB)
+
+private const val HEX_RADIX = 16

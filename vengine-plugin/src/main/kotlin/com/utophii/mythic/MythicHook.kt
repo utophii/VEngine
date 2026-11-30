@@ -18,7 +18,7 @@ class MythicHook(private val plugin: JavaPlugin) : Listener, MythicBridge {
         val container = event.container
         val line = event.config.line
         when (name) {
-            in PLAY_NAMES -> event.register(VEnginePlayMechanic(container.manager, container.file, line, event.config, tracker))
+            in PLAY_NAMES -> event.register(VEnginePlayMechanic(container.manager, container.file, line, event.config, tracker, plugin.logger))
             in STOP_NAMES -> event.register(VEngineStopMechanic(container.manager, container.file, line, event.config, tracker))
         }
     }

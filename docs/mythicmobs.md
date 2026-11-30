@@ -24,6 +24,7 @@ SkeletonKingRoar:
 | `duration` | `d` | effect's own | Ticks. Formula atoms (single-shape effects) default to 60 |
 | `follow` | `f` | `true` | Entity targets are followed when the effect has a [`follow:` block](following-entities.md). `false` plays it where the entity stood |
 | `p.<name>` | - | - | Sets an effect parameter, e.g. `p.radius=3` |
+| `toColor` | - | effect's own | End color of `DUST_COLOR_TRANSITION` particles, `RRGGBB` or `#RRGGBB` |
 
 The mechanic is also available as `vfx{...}`.
 
@@ -33,6 +34,26 @@ The mechanic is also available as `vfx{...}`.
   `<caster.level>` or `<skill.var.size>`. `scale`, `duration` and `p.<name>` also accept math,
   e.g. `scale=<caster.level>/10` or `p.radius=<caster.hp>/5`.
 - Parameter names keep their case (`p.majorRadius=2` sets `majorRadius`).
+
+### End color of a dust transition
+
+`toColor` sets the color that `DUST_COLOR_TRANSITION` particles fade to, for this cast only.
+It takes six hex digits with an optional `#` (`#00aBcD`, `00ABCD`), and blanks around the value
+are ignored. Like `effect`, it accepts MythicMobs placeholders, so every player can have their own
+color with one effect file:
+
+```yaml
+- vengine{effect=fairy_wings;p.tint=16711680;toColor=<caster.var.user_color_uid2>} @self
+```
+
+- The value is read once per target when the effect starts. Changing the variable later affects
+  the next cast, an effect that is already playing keeps its color.
+- It replaces the `toColor` of the effect and of all its layers. The start color still comes from
+  the effect, for example from `color` or a `points.output.rgb` formula. Other particle types
+  are not changed.
+- Without `toColor` the effect's own end colors are used. An empty value, an unresolved
+  placeholder or another format (`#ABC`, `#11223344`, `#12GG56`) also falls back to them and
+  prints one console warning per skill line until MythicMobs reloads.
 - PlaceholderAPI placeholders inside the effect's YAML are read for the target player, or for the
   caster when the target is not a player.
 
