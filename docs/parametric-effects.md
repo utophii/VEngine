@@ -257,9 +257,6 @@ The point `(0.25, 0.75, 0.5)` gets `#40BF80` both on its glyph and on its `DUST`
 - When a named atom carries `rgb`, the layers that use it choose the particle, display and
   `colorTarget`.
 
-The [recipe archive](built-in-primitives.md#optional-recipes) has four complete examples:
-`text_confetti`, `disco_sphere`, `petal_burst` and `rainbow_vortex`.
-
 ### Orienting display models
 
 A layer that renders [display entities](display-entities.md) with `billboard: fixed` can turn
