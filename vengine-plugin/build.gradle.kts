@@ -20,11 +20,12 @@ dependencies {
 
     compileOnly("io.papermc.paper:paper-api:1.21.6-R0.1-SNAPSHOT")
     compileOnly("me.clip:placeholderapi:2.12.3")
-    compileOnly("io.lumine:Mythic-Dist:5.13.0")
+    compileOnly("io.lumine:Mythic-Dist:5.14.0")
 
     testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.3")
     testImplementation("io.papermc.paper:paper-api:1.21.6-R0.1-SNAPSHOT")
+    testImplementation("io.lumine:Mythic-Dist:5.14.0")
 }
 
 tasks {

@@ -3,6 +3,7 @@ package com.utophii.effects
 import com.utophii.api.DisplayOptions
 import com.utophii.api.EffectOptions
 import com.utophii.engine.EffectScheduler
+import com.utophii.engine.hasLiveSession
 import net.kyori.adventure.text.Component
 import org.bukkit.Color
 import org.bukkit.Location
@@ -172,7 +173,7 @@ class DisplayEntityPool(private val scheduler: EffectScheduler) {
             if (entity is TextDisplay) applyTint(entity, display, index, tinted, tint)
             if (opts.receivers.isNotEmpty()) {
                 entity.isVisibleByDefault = false
-                opts.receivers.forEach { player -> if (player.isOnline) player.showEntity(scheduler.plugin, entity) }
+                opts.receivers.forEach { player -> if (player.hasLiveSession()) player.showEntity(scheduler.plugin, entity) }
             }
         }
     }

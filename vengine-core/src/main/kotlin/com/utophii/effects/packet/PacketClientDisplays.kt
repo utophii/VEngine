@@ -21,6 +21,7 @@ import com.utophii.effects.ClientDisplays
 import com.utophii.effects.TextLines
 import com.utophii.engine.EffectScheduler
 import com.utophii.engine.FollowAnchor
+import com.utophii.engine.hasLiveSession
 import io.github.retrooper.packetevents.util.SpigotConversionUtil
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
@@ -243,7 +244,10 @@ class PacketClientDisplays(
     }
 
     private fun allowedViewers(candidates: Collection<Player>, opts: EffectOptions): Map<UUID, Player> {
-        val allowed = opts.receivers.takeIf { it.isNotEmpty() }?.mapTo(HashSet()) { it.uniqueId }
+        // receivers keep their right to see the models only for the session they were chosen in
+        val allowed = opts.receivers.takeIf { it.isNotEmpty() }
+            ?.filter(Player::hasLiveSession)
+            ?.mapTo(HashSet()) { it.uniqueId }
         return candidates
             .filter { player -> player.isOnline && (allowed == null || player.uniqueId in allowed) }
             .associateBy { it.uniqueId }

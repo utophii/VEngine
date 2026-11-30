@@ -173,7 +173,8 @@ These targets do nothing on a layer without `display:`.
   so a crash cannot leave stray models behind.
 - If something kills an entity mid-effect, VEngine respawns it on the next frame.
 - When an effect is played for an explicit audience (`receivers(...)` in the DSL), the entities are
-  hidden from everyone else.
+  hidden from everyone else. A receiver who reconnects while the effect plays does not get the
+  models back, the same as with particles. This applies to PacketEvents models too.
 - Display entities are real entities. A few hundred are fine, but thousands across many concurrent
   effects will cost server ticks and client FPS. Prefer particles for dense clouds.
 - With [PacketEvents](https://modrinth.com/plugin/packetevents) installed, models exist only on the

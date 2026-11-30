@@ -178,7 +178,7 @@ Orientation notes:
 | Method | Type | Description | Example |
 |---|---|---|---|
 | `duration()` | `Long` | Duration in **ticks** (20 t = 1 s). | `duration(120L)` |
-| `receivers(vararg)` | `Player...` | Restrict to an explicit audience. Empty = everyone nearby. | `receivers(player, staff)` |
+| `receivers(vararg)` | `Player...` | Restrict to an explicit audience. Empty = everyone nearby. A receiver who reconnects during the effect is a new session and no longer receives it. | `receivers(player, staff)` |
 | `receivers(list)` | `Iterable<Player>` | Same, from a collection. | `receivers(onlinePlayers)` |
 | `follow()` | `Entity, Vector?, FollowRotation?, Boolean?` | Bind the effect to an entity. `null` arguments use the effect's `follow:` block. See [Following entities](following-entities.md). | `follow(player, rotation = FollowRotation.BODY)` |
 | `subject()` | `Player?` | Player whose PlaceholderAPI values fill `%placeholders%` in the effect's YAML. Defaults to the followed player. | `subject(player)` |

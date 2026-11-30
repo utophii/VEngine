@@ -415,13 +415,16 @@ class EffectScheduler(val plugin: JavaPlugin) {
                     minZ = minOf(minZ, location.z); maxZ = maxOf(maxZ, location.z)
                 }
 
+                val explicit = explicitReceivers.isNotEmpty()
                 val candidates = explicitReceivers.ifEmpty { world.players }
                 val players = ArrayList<Player>(candidates.size)
                 val loads = ArrayList<ParticleBudget.PlayerLoad>(candidates.size)
                 val coordinates = DoubleArray(candidates.size * AXES)
                 val radiusSquared = radius * radius
                 candidates.forEach { player ->
-                    if (!player.isOnline || player.world !== world) return@forEach
+                    // an explicit receiver counts only in the session it was chosen in, world players are always current
+                    val online = if (explicit) player.hasLiveSession() else player.isOnline
+                    if (!online || player.world !== world) return@forEach
                     val px = player.x
                     val py = player.y
                     val pz = player.z

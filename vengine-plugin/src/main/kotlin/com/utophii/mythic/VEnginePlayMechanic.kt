@@ -27,7 +27,8 @@ import java.util.logging.Logger
 
 // - vengine{effect=basic;scale=2;duration=60;p.radius=3} @target
 // plays a VEngine effect at every target of the line. Entity targets are followed when the effect has a
-// follow: block, follow=false keeps it where the entity stood
+// follow: block, follow=false keeps it where the entity stood.
+// audience=@PIR{r=30} limits who receives each play, the players are chosen once per target when it starts
 class VEnginePlayMechanic(
     executor: SkillExecutor,
     file: File?,
@@ -45,10 +46,15 @@ class VEnginePlayMechanic(
     private val toColor: PlaceholderString? = config.getPlaceholderString(arrayOf(TO_COLOR_KEY), null)
     // a passive skill repeats the same bad value every tick, so the line warns once until MythicMobs reloads it
     private val toColorWarned = AtomicBoolean(false)
+    // null without audience=, every player in range then sees the effect as before
+    private val audience: MythicAudience? = MythicAudience.parse(config, executor)
+    private val audienceWarned = AtomicBoolean(false)
 
     init {
         // effects touch entities and the Bukkit scheduler
         setAsyncSafe(false)
+        // a value that can never select players is reported right after the skills load
+        audience?.loadError?.let(::warnAudience)
     }
 
     override fun castAtEntity(data: SkillMetadata, target: AbstractEntity): SkillResult {
@@ -58,7 +64,14 @@ class VEnginePlayMechanic(
         }
         val context = placeholderContext(data, target, target.location)
         val effect = resolve(effect.get(context)) ?: return SkillResult.INVALID_CONFIG
+        val receivers = when (val selection = audience?.select(data, target, entity.world)) {
+            null -> null
+            is MythicAudience.Selection.Invalid -> return invalidAudience(selection)
+            // nobody to show it to: no play, no tracking, no layers or emitters
+            is MythicAudience.Selection.Players -> selection.players.ifEmpty { return SkillResult.SUCCESS }
+        }
         val builder = options(effect, data, entity as? Player, context)
+        receivers?.let(builder::receivers)
         // like /ve play: an effect with a follow: block sticks to the entity it was played on
         val handle = if (follow && effect.followDefaults != null) {
             effect.play(entity.location, builder.follow(FollowOptions(entity)).build())
@@ -71,14 +84,32 @@ class VEnginePlayMechanic(
 
     override fun castAtLocation(data: SkillMetadata, target: AbstractLocation): SkillResult {
         val location: Location = BukkitAdapter.adapt(target)
-        if (location.world == null) {
-            return SkillResult.INVALID_TARGET
-        }
+        val world = location.world ?: return SkillResult.INVALID_TARGET
         val context = placeholderContext(data, null, target)
         val effect = resolve(effect.get(context)) ?: return SkillResult.INVALID_CONFIG
-        val handle = effect.play(location, options(effect, data, null, context).build())
+        // no target entity: audiences that need a target player select nobody
+        val receivers = when (val selection = audience?.select(data, null, world)) {
+            null -> null
+            is MythicAudience.Selection.Invalid -> return invalidAudience(selection)
+            is MythicAudience.Selection.Players -> selection.players.ifEmpty { return SkillResult.SUCCESS }
+        }
+        val builder = options(effect, data, null, context)
+        receivers?.let(builder::receivers)
+        val handle = effect.play(location, builder.build())
         data.caster.entity?.uniqueId?.let { tracker.track(handle, listOf(it)) }
         return SkillResult.SUCCESS
+    }
+
+    private fun invalidAudience(selection: MythicAudience.Selection.Invalid): SkillResult {
+        warnAudience(selection.reason)
+        return SkillResult.INVALID_CONFIG
+    }
+
+    // a passive skill repeats the same bad line every tick, one message per line until MythicMobs reloads it
+    private fun warnAudience(reason: String) {
+        if (audienceWarned.compareAndSet(false, true)) {
+            logger.warning("audience '${audience?.value}' cannot select players: $reason. Nothing is shown. Line: ${config.line}")
+        }
     }
 
     private fun resolve(name: String?): ParticleEffect? =
