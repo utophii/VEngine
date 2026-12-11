@@ -147,6 +147,7 @@ Notes:
 | `orientation()` | `yaw, pitch, roll` | Sets all three euler angles at once. | `orientation(pitch = PI / 2)` |
 | `tiltAxis()` | `Vector` | Arbitrary tilt axis (advanced, applied after the euler angles). | `tiltAxis(Vector(1.0, 0.0, 0.0))` |
 | `tiltAngle()` | `Double` | Tilt angle around `tiltAxis`, **radians**. | `tiltAngle(0.4)` |
+| `surfacePlacement()` | `Vector, Double` | Face local +Z along a surface normal, then offset outward in blocks (default `0.01`). | `surfacePlacement(Vector(0, 1, 0), 0.01)` |
 
 Orientation notes:
 
@@ -172,6 +173,9 @@ Orientation notes:
   ```
 - Vanilla particles themselves are camera-facing sprites and **cannot be rotated individually** -
   VEngine rotates the arrangement of points that make up the effect, never the sprite.
+- Surface placement acts after scale, Euler rotation and tilt. Fixed display models rotate with the
+  geometry. See [Runes on surfaces](imported-shapes.md#runes-on-surfaces) for YAML and
+  [Surface impacts](for-developers.md#surface-impacts) for the block ray-trace helper.
 
 ### Time, audience and modifiers
 

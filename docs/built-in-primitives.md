@@ -20,6 +20,9 @@ uses `torus`, `sphere` and `helix`. Imported shapes need their assets in `plugin
 available from the [shape archive](https://github.com/utophii/VEngine/tree/main/vengine-core/src/test/resources/shapes).
 Copying the full recipe and shape archives restores the old catalog when desired.
 
+The `surface_rune` recipe also demonstrates an image placed against a surface normal with a small
+outward offset. See [Runes on surfaces](imported-shapes.md#runes-on-surfaces).
+
 | Former names | Configurable mechanism |
 |---|---|
 | `sphere` | `points`, with Fibonacci sampling formulas |

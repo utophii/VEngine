@@ -65,6 +65,39 @@ entities instead of particles.
 The full option-by-option reference lives in
 [Developer guide](developer-guide.md).
 
+### Surface impacts
+
+Trace blocks on the server thread and play a [surface rune](imported-shapes.md#runes-on-surfaces)
+directly from the result:
+
+```kotlin
+import com.utophii.api.EffectHandle
+import com.utophii.api.playEffect
+import org.bukkit.FluidCollisionMode
+import org.bukkit.entity.Player
+
+fun placeRune(player: Player): EffectHandle? {
+    val eye = player.eyeLocation
+    val hit = player.world.rayTraceBlocks(eye, eye.direction, 24.0, FluidCollisionMode.NEVER, true)
+        ?: return null
+    return hit.playEffect("rune", offset = 0.01) {
+        duration(100L)
+    }
+}
+```
+
+The helper uses the exact hit position and outward block-face normal. It returns `null` without
+spawning when the hit lacks a block or usable face, or the effect name is unknown. The hit stays
+fixed in the world, so this helper clears an explicit `follow` option. Bukkit only guarantees a
+position in every [RayTraceResult](https://jd.papermc.io/paper/1.21.6/org/bukkit/util/RayTraceResult.html),
+so entity hits need a normal supplied by the caller.
+
+For an existing impact `Location`, use `impact.playEffect("rune") { surfacePlacement(normal, 0.01) }`.
+The builder equivalent is `.surfacePlacement(SurfacePlacement(normal, 0.01))`, with
+`import com.utophii.api.SurfacePlacement`. `FXEngine.play("rune", hit, options, offset = 0.01)`
+is available without the DSL. A runtime placement replaces the YAML placement, including its offset.
+Child effects from `emitters` keep their own placement settings.
+
 ## Registering effects from your plugin (SPI)
 
 ```kotlin

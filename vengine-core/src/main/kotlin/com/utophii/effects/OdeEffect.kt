@@ -6,12 +6,14 @@ import com.utophii.engine.FollowAnchor
 import com.utophii.math.ExpressionEvaluator
 import com.utophii.math.ExpressionFunctions
 import com.utophii.math.OdeIntegrator
+import com.utophii.math.Orientation
 import com.utophii.modifiers.ColorModifier
 import com.utophii.modifiers.MotionModifier
 import com.utophii.modifiers.RotationModifier
 import org.bukkit.Location
 import org.bukkit.Bukkit
 import org.bukkit.util.Vector
+import org.joml.Quaternionf
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
@@ -89,12 +91,17 @@ class OdeEffect(
         }
         anchor?.apply(buffer.list())
         val transform = OdeCollisionFrame(buffer.list().map(Location::clone))
+        val modelRotation = if (opts.surfacePlacement != null && opts.display.acceptsPointOrientation) {
+            Orientation.geometry(opts.rotationYaw + yaw, opts.rotationPitch, opts.rotationRoll, opts.tiltAxis,
+                opts.tiltAngle, Quaternionf(), spin, opts.surfacePlacement)
+        } else null
         buffer.acquire(0)
         integrate(frame, transform) {
             val point = transform.position(Vector(frame.eval("out.x"), frame.eval("out.y"), frame.eval("out.z")))
             val index = buffer.list().size
             buffer.add(point.x, point.y, point.z)
             buffer.location(index).world = point.world
+            modelRotation?.let { buffer.orientation(index, it) }
             if (frame.has("out.value")) frame.eval("out.value").takeIf(Double::isFinite)?.let { buffer.value(index, it) }
             if (frame.has("out.age")) frame.eval("out.age").takeIf(Double::isFinite)?.let { buffer.age(index, it) }
         }

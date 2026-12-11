@@ -3,6 +3,7 @@ package com.utophii.effects
 import com.utophii.api.DisplayOptions
 import com.utophii.api.EffectOptions
 import com.utophii.math.MathUtils
+import com.utophii.math.Orientation
 import org.bukkit.Location
 import org.bukkit.util.Transformation
 import org.joml.Matrix3f
@@ -96,6 +97,11 @@ internal class DisplayFrame(
         val oriented = MathUtils.transform(local, ORIGIN, 1.0, opts.rotationYaw, opts.tiltAxis, opts.tiltAngle,
             opts.rotationPitch, opts.rotationRoll)
         val normal = Vector3f(oriented.x.toFloat(), oriented.y.toFloat(), oriented.z.toFloat())
+        opts.surfacePlacement?.normal?.let { surfaceNormal ->
+            val rotation = Quaternionf()
+            Orientation.facing(surfaceNormal.x, surfaceNormal.y, surfaceNormal.z, rotation)
+            rotation.transform(normal)
+        }
         frameRotation?.transform(normal)
         return normal
     }

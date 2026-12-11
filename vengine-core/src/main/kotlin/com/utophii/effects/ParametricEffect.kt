@@ -229,7 +229,8 @@ class ParametricEffect(
         if (orientation == null || !opts.display.acceptsPointOrientation) {
             return false
         }
-        Orientation.geometry(opts.rotationYaw, opts.rotationPitch, opts.rotationRoll, opts.tiltAxis, opts.tiltAngle, state.geometry)
+        Orientation.geometry(opts.rotationYaw, opts.rotationPitch, opts.rotationRoll, opts.tiltAxis, opts.tiltAngle,
+            state.geometry, surfacePlacement = opts.surfacePlacement)
         return true
     }
 

@@ -96,7 +96,8 @@ abstract class FormulaEffect(
         buffer.acquire(points.size / STRIDE)
         val spinCos = spin?.let(::cos)
         val spinSin = spin?.let(::sin)
-        val geometry = if (orientations != null) Quaternionf() else null
+        val surfaceModels = opts.surfacePlacement != null && opts.display.acceptsPointOrientation
+        val geometry = if (orientations != null || surfaceModels) Quaternionf() else null
         val model = if (orientations != null) Quaternionf() else null
         for (index in 0 until points.size / STRIDE) {
             val offset = index * STRIDE
@@ -111,13 +112,15 @@ abstract class FormulaEffect(
             points[offset + 3].takeIf(Double::isFinite)?.let { buffer.value(index, it) }
             points[offset + 4].takeIf(Double::isFinite)?.let { buffer.age(index, it) }
             if (colors != null && colors[index] != ParticleBuffer.NO_COLOR) buffer.color(index, colors[index], exact = true)
-            if (orientations != null) {
+            if (geometry != null) {
                 // Q_geometry turns with the same yaw and spin as this point's coordinates
                 Orientation.geometry(pointYaw, opts.rotationPitch, opts.rotationRoll, opts.tiltAxis, opts.tiltAngle,
-                    geometry!!, pointSpin)
-                val base = index * ParticleBuffer.QUATERNION
-                model!!.set(orientations[base], orientations[base + 1], orientations[base + 2], orientations[base + 3])
-                buffer.orientation(index, model.premul(geometry))
+                    geometry, pointSpin, opts.surfacePlacement)
+                if (orientations != null) {
+                    val base = index * ParticleBuffer.QUATERNION
+                    model!!.set(orientations[base], orientations[base + 1], orientations[base + 2], orientations[base + 3])
+                    buffer.orientation(index, model.premul(geometry))
+                } else buffer.orientation(index, geometry)
             }
         }
     }

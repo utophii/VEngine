@@ -41,6 +41,7 @@ import org.bukkit.util.Vector
 * @property subject player whose PlaceholderAPI values fill `%placeholders%` in the effect (null = the followed player, if any)
 * @property budgetExempt ignores the particle limits and the lag-driven quality drop (important effects such as boss telegraphs)
 * @property lod thins the particles out with distance from each player (false = full density up to the view distance)
+* @property surfacePlacement turns local +Z along a surface normal and offsets the layer in blocks
 */
 data class EffectOptions(
     val particle: Particle = Particle.FLAME,
@@ -72,6 +73,7 @@ data class EffectOptions(
     val gradientInterpolation: ColorInterpolation = ColorInterpolation.RGB,
     val colorOverLife: List<Color> = emptyList(),
     val sizeOverLife: List<Float> = emptyList(),
+    val surfacePlacement: SurfacePlacement? = null,
 ) {
     init {
         require(sizeOverLife.all { it.isFinite() && it >= 0f }) {
@@ -100,6 +102,7 @@ data class EffectOptions(
         .parameters(parameters)
         .budgetExempt(budgetExempt)
         .lod(lod)
+        .surfacePlacement(surfacePlacement)
         .also { builder ->
             color?.let(builder::color)
             toColor?.let(builder::toColor)
@@ -140,6 +143,7 @@ data class EffectOptions(
         private var gradientInterpolation = ColorInterpolation.RGB
         private var colorOverLife: List<Color> = emptyList()
         private var sizeOverLife: List<Float> = emptyList()
+        private var surfacePlacement: SurfacePlacement? = null
 
         fun particle(value: Particle) = apply { particle = value }
         fun color(value: Color) = apply { color = value }
@@ -174,6 +178,7 @@ data class EffectOptions(
         fun subject(value: Player?) = apply { subject = value }
         fun budgetExempt(value: Boolean) = apply { budgetExempt = value }
         fun lod(value: Boolean) = apply { lod = value }
+        fun surfacePlacement(value: SurfacePlacement?) = apply { surfacePlacement = value }
 
         fun build(): EffectOptions = EffectOptions(
             particle = particle,
@@ -205,6 +210,7 @@ data class EffectOptions(
             gradientInterpolation = gradientInterpolation,
             colorOverLife = colorOverLife,
             sizeOverLife = sizeOverLife,
+            surfacePlacement = surfacePlacement,
         )
     }
 

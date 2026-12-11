@@ -20,6 +20,7 @@ import org.bukkit.Material
 import org.bukkit.Particle
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
+import org.bukkit.util.RayTraceResult
 import org.bukkit.util.Vector
 
 // type-safe domain marker for VEngine DSL blocks
@@ -48,6 +49,17 @@ fun Location.playEffect(name: String, config: EffectConfig.() -> Unit = {}): Eff
     val options = effectConfig.build()
     val resolved = effectConfig.withAbsoluteMotion(options, toVector())
     return FXEngine.play(name, this, resolved)
+}
+
+// plays a fixed surface effect at a block ray-trace hit
+fun RayTraceResult.playEffect(
+    name: String,
+    offset: Double = SurfacePlacement.DEFAULT_OFFSET,
+    config: EffectConfig.() -> Unit = {},
+): EffectHandle? {
+    val effectConfig = EffectConfig().apply(config)
+    val options = effectConfig.withAbsoluteMotion(effectConfig.build(), hitPosition)
+    return FXEngine.play(name, this, options, offset)
 }
 
 /**
@@ -134,6 +146,10 @@ class EffectConfig {
     fun tiltAxis(axis: Vector) = builder.tiltAxis(axis)
 
     fun tiltAngle(radians: Double) = builder.tiltAngle(radians)
+
+    // faces the layer's local +Z along normal, with an outward offset in blocks
+    fun surfacePlacement(normal: Vector, offset: Double = SurfacePlacement.DEFAULT_OFFSET) =
+        builder.surfacePlacement(SurfacePlacement(normal, offset))
 
     fun duration(ticks: Long) = builder.duration(ticks)
 

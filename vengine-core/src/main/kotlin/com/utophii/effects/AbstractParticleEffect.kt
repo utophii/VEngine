@@ -151,8 +151,11 @@ abstract class AbstractParticleEffect(final override val name: String) : Particl
     ) {
         val out = buffer.location(index)
         val transform = buffer.transform
-        transform.prepare(opts.scale, yaw, opts.tiltAxis, opts.tiltAngle, opts.rotationPitch, opts.rotationRoll)
+        transform.prepare(opts.scale, yaw, opts.tiltAxis, opts.tiltAngle, opts.rotationPitch, opts.rotationRoll, opts.surfacePlacement)
         transform.applyInto(out, x, y, z, center)
+        if (opts.surfacePlacement != null && opts.display.acceptsPointOrientation) {
+            buffer.orientation(index, transform.rotation)
+        }
         applyModifiersInto(out, opts, time, context)
     }
 

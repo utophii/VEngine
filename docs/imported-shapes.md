@@ -59,6 +59,52 @@ dustSize: 0.6
 - Pixel colors work with `DUST`, `DUST_COLOR_TRANSITION`, `ENTITY_EFFECT` and `pixel` displays.
 - A growing picture fades in all over at once.
 
+## Runes on surfaces
+
+Use `surfacePlacement` to place a flat image at an impact location. Its local +Z faces the outward
+normal, and `offset` moves the entire layer slightly away from the surface to avoid flickering.
+Save a transparent image as `plugins/VEngine/shapes/rune.png`, then create this effect:
+
+```yaml
+id: rune
+duration: 100
+shape:
+  image: rune.png
+  size: 2
+  points: 256
+surfacePlacement:
+  normal: {x: 0, y: 1, z: 0}
+  offset: 0.01
+display:
+  type: pixel
+  billboard: fixed
+  size: 0.12
+```
+
+Place the effect origin at the actual surface contact point. For example, on a full block's top
+face use the top face's Y coordinate. An origin inside a block also places the rune inside it.
+The [surface API](for-developers.md#surface-impacts) can take the exact hit position and face from a
+Bukkit block ray trace. The optional `surface_rune` recipe uses the archived `sun.png` as a sample.
+
+| Setting | Meaning |
+|---|---|
+| `normal` | Required finite nonzero vector, normalized automatically. `{x: 0, y: 1, z: 0}` faces up, `{x: 0, y: -1, z: 0}` faces down, `{x: 1, y: 0, z: 0}` faces east. Oblique normals work too |
+| `offset` | Nonnegative distance in blocks, defaults to `0.01`. It stays constant when the image is scaled |
+
+The block works on an atom, a layer, or as a default for every layer in a file. An explicit layer
+placement overrides the file default, and a runtime placement overrides the complete layer setting,
+including the offset. `surfacePlacement` is separate from the `surface` geometry block.
+
+Scale, Euler rotation and tilt act before surface placement, modifiers act afterward, and entity
+following acts last. Leave `follow` unset for a fixed rune. Animate `rotationRoll` to turn a flat rune
+within its surface plane. Pitch, yaw, tilt, shape `angularSpeed` or position modifiers can move it
+out of that plane. Walls keep the image upright, floors and ceilings use +Z as the image's top.
+The placement is a flat plane and does not wrap across neighboring blocks or curved surfaces.
+
+Fixed pixel displays keep the image flat. Camera-facing billboards still face the viewer, and
+particles rotate only their arrangement. For a particle rune, replace `display` with `particle: DUST`
+and `dustSize: 0.5`. Image transparency and source colors use the same picture import rules above.
+
 ## Text
 
 ```yaml

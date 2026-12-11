@@ -89,6 +89,10 @@
     "tiltAxis": {
       "$ref": "#/$defs/vector"
     },
+    "surfacePlacement": {
+      "$ref": "#/$defs/surfacePlacement",
+      "description": "Orient local XY geometry along a surface normal, with an outward offset in blocks. Applies to every layer unless overridden there."
+    },
     "offset": {
       "$ref": "#/$defs/offset"
     },
@@ -290,6 +294,23 @@
     }
   ],
   "$defs": {
+    "surfacePlacement": {
+      "type": "object",
+      "properties": {
+        "normal": {
+          "$ref": "#/$defs/vector",
+          "description": "Finite nonzero outward surface normal, normalized by the engine."
+        },
+        "offset": {
+          "$ref": "#/$defs/number",
+          "minimum": 0,
+          "default": 0.01,
+          "description": "Finite nonnegative separation in blocks, independent of effect scale."
+        }
+      },
+      "required": ["normal"],
+      "additionalProperties": false
+    },
     "number": {
       "anyOf": [
         {
@@ -1707,6 +1728,9 @@
         },
         "tiltAxis": {
           "$ref": "#/$defs/vector"
+        },
+        "surfacePlacement": {
+          "$ref": "#/$defs/surfacePlacement"
         },
         "offset": {
           "$ref": "#/$defs/offset"

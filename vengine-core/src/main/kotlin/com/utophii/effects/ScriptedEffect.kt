@@ -262,6 +262,7 @@ data class ScriptedLayer(
         if (runtime.sizeOverLife.isNotEmpty()) builder.sizeOverLife(runtime.sizeOverLife)
         runtime.material?.let(builder::material)
         runtime.display?.let(builder::display)
+        runtime.surfacePlacement?.let(builder::surfacePlacement)
         if (runtime.budgetExempt) builder.budgetExempt(true)
         if (!runtime.lod) builder.lod(false)
 

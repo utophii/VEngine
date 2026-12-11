@@ -1,5 +1,6 @@
 package com.utophii.math
 
+import com.utophii.api.SurfacePlacement
 import org.bukkit.util.Vector
 import org.joml.Quaternionf
 import kotlin.math.IEEErem
@@ -55,7 +56,7 @@ object Orientation {
         return true
     }
 
-    // rotation part of the transform that places points: tilt * Ry(-yaw) * Rx(pitch) * Rz(roll) * Ry(-spin).
+    // Rotation part of the transform: surface * tilt * Ry(-yaw) * Rx(pitch) * Rz(roll) * Ry(-spin).
     // The engine's positive yaw and spin turn x toward z, which is a negative rotation about +Y.
     // Scale, including its sign, is left out
     fun geometry(
@@ -66,11 +67,13 @@ object Orientation {
         tiltAngle: Double,
         out: Quaternionf,
         spin: Double = 0.0,
+        surfacePlacement: SurfacePlacement? = null,
     ): Quaternionf {
         out.identity()
+        surfacePlacement?.normal?.let { normal -> facing(normal.x, normal.y, normal.z, out) }
         if (tiltAxis != null && tiltAngle != 0.0 && tiltAxis.lengthSquared() > 0.0) {
             val length = tiltAxis.length()
-            out.rotationAxis(wrap(tiltAngle), (tiltAxis.x / length).toFloat(), (tiltAxis.y / length).toFloat(),
+            out.rotateAxis(wrap(tiltAngle), (tiltAxis.x / length).toFloat(), (tiltAxis.y / length).toFloat(),
                 (tiltAxis.z / length).toFloat())
         }
         return out.rotateY(-wrap(yaw)).rotateX(wrap(pitch)).rotateZ(wrap(roll)).rotateY(-wrap(spin))

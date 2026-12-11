@@ -5,8 +5,10 @@ import com.utophii.api.EffectHandle
 import com.utophii.api.EffectProvider
 import com.utophii.api.FollowOptions
 import com.utophii.api.ParticleEffect
+import com.utophii.api.SurfacePlacement
 import org.bukkit.Location
 import org.bukkit.plugin.java.JavaPlugin
+import org.bukkit.util.RayTraceResult
 import java.util.concurrent.atomic.AtomicInteger
 
 // Central VEngine effect registry and scheduling facade
@@ -89,6 +91,16 @@ object FXEngine {
     // plays a registered effect and returns its EffectHandle
     fun play(name: String, center: Location, options: EffectOptions = EffectOptions()): EffectHandle? {
         return effect(name)?.play(center, options)
+    }
+
+    // a block ray trace supplies both the exact impact location and its outward normal.
+    // Missing blocks or faces return null without scheduling an effect
+    fun play(name: String, hit: RayTraceResult, options: EffectOptions = EffectOptions(),
+             offset: Double = options.surfacePlacement?.offset ?: SurfacePlacement.DEFAULT_OFFSET): EffectHandle? {
+        val block = hit.hitBlock ?: return null
+        val placement = SurfacePlacement.fromHit(hit, offset) ?: return null
+        val center = hit.hitPosition.toLocation(block.world)
+        return play(name, center, options.toBuilder().surfacePlacement(placement).follow(null).build())
     }
 
     // plays a registered effect bound to an entity: the effect moves with it every frame

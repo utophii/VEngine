@@ -7,6 +7,7 @@ import com.utophii.api.EffectModifier
 import com.utophii.api.FollowDefaults
 import com.utophii.api.FollowRotation
 import com.utophii.api.ParticleEffect
+import com.utophii.api.SurfacePlacement
 import com.utophii.effects.PointEffect
 import com.utophii.effects.OdeEffect
 import com.utophii.effects.OdeCollision
@@ -715,6 +716,12 @@ class YamlEffectLoader internal constructor(
 
     // builds a layered scripted effect from `layers` or a legacy single layer
     private fun loadScripted(id: String, duration: Long, raw: Map<String, Any?>, file: EffectFile, functions: ExpressionFunctions): ScriptedEffect? {
+        val placement = try {
+            if (raw.containsKey(SURFACE_PLACEMENT_KEY)) parseSurfacePlacement(raw[SURFACE_PLACEMENT_KEY], SURFACE_PLACEMENT_KEY) else null
+        } catch (error: IllegalArgumentException) {
+            logger.warning("Skipping effect '${file.relativePath}': ${error.message}")
+            return null
+        }
         val layers = parseLayers(raw, duration, file, functions)
         if (layers.isEmpty()) {
             logger.warning("Skipping effect '${file.relativePath}': no valid layers were found.")
@@ -723,20 +730,21 @@ class YamlEffectLoader internal constructor(
         val emitters = parseEmitters(raw[EMITTERS_KEY], fromEnd = false, file) +
             parseEmitters(raw[THEN_KEY], fromEnd = true, file)
         val durationFormula = parseFormula(raw[DURATION_KEY], DURATION_KEY, file.relativePath, functions)
-        return ScriptedEffect(id, duration, withFileBudget(layers, raw), parseFollow(raw[FOLLOW_KEY], file.relativePath), emitters, durationFormula)
+        return ScriptedEffect(id, duration, withFileOptions(layers, raw, placement), parseFollow(raw[FOLLOW_KEY], file.relativePath), emitters, durationFormula)
     }
 
-    // top-level budget: and lod: apply to every layer of the file
-    private fun withFileBudget(layers: List<ScriptedLayer>, raw: Map<String, Any?>): List<ScriptedLayer> {
+    // File options apply to every layer, an explicit layer placement overrides the file default.
+    private fun withFileOptions(layers: List<ScriptedLayer>, raw: Map<String, Any?>, placement: SurfacePlacement?): List<ScriptedLayer> {
         val exempt = parseBudgetExempt(raw[BUDGET_KEY]) == true
         val lodOff = raw[LOD_KEY] == false
-        if (!exempt && !lodOff) {
+        if (!exempt && !lodOff && placement == null) {
             return layers
         }
         return layers.map { layer ->
             val builder = layer.options.toBuilder()
             if (exempt) builder.budgetExempt(true)
             if (lodOff) builder.lod(false)
+            if (layer.options.surfacePlacement == null) builder.surfacePlacement(placement)
             layer.copy(options = builder.build())
         }
     }
@@ -987,6 +995,9 @@ class YamlEffectLoader internal constructor(
 
         parseVector(raw[TILT_AXIS_KEY])?.let(builder::tiltAxis)
         raw[TILT_ANGLE_KEY]?.number()?.let(builder::tiltAngle)
+        if (raw.containsKey(SURFACE_PLACEMENT_KEY)) {
+            builder.surfacePlacement(parseSurfacePlacement(raw[SURFACE_PLACEMENT_KEY], "$path$SURFACE_PLACEMENT_KEY"))
+        }
 
         val parameters = parseParameters(raw[PARAMETERS_KEY])
         if (parameters.isNotEmpty()) {
@@ -997,6 +1008,24 @@ class YamlEffectLoader internal constructor(
             builder.modifiers(modifiers)
         }
         return builder.build()
+    }
+
+    private fun parseSurfacePlacement(value: Any?, path: String): SurfacePlacement {
+        require(value is Map<*, *>) { "$path must be a block" }
+        require(value.keys.all { it in setOf("normal", "offset") }) { "$path has an unknown setting" }
+        val rawNormal = value["normal"]
+        require(rawNormal is Map<*, *> && rawNormal.keys.all { it in setOf("x", "y", "z") }) {
+            "$path.normal must contain x, y and z"
+        }
+        val normal = requireNotNull(parseVector(rawNormal)) { "$path.normal must contain numeric x, y and z" }
+        val offset = if (value.containsKey("offset")) {
+            requireNotNull(value["offset"].number()) { "$path.offset must be numeric" }
+        } else SurfacePlacement.DEFAULT_OFFSET
+        return try {
+            SurfacePlacement(normal, offset)
+        } catch (error: IllegalArgumentException) {
+            throw IllegalArgumentException(error.message?.replace(SURFACE_PLACEMENT_KEY, path), error)
+        }
     }
 
     // parses a `display:` block: the layer renders display entities at its points instead of particles
@@ -1319,6 +1348,7 @@ class YamlEffectLoader internal constructor(
         private const val LAYERS_KEY = "layers"
         private const val CURVE_KEY = "curve"
         private const val SURFACE_KEY = "surface"
+        private const val SURFACE_PLACEMENT_KEY = "surfacePlacement"
         private const val SDF_KEY = "sdf"
         private const val F_KEY = "f"
         private const val POINTS_KEY = "points"
