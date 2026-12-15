@@ -30,8 +30,7 @@ class FrameRenderer(private val origin: Location) {
             return
         }
         val sizes = if (opts.sizeOverLife.isNotEmpty()) gradient.sizes() else null
-        val hasColors = buffer.hasColors() || opts.gradient.isNotEmpty() || opts.colorOverLife.isNotEmpty()
-        val colors = if (colored && hasColors) gradient.argb() else null
+        val colors = gradient.displayColors()
         val sourced = if (colors != null) gradient.sourced() else null
         val orientations = buffer.orientations()
         // with PacketEvents the models exist only on the clients
@@ -73,9 +72,7 @@ class FrameRenderer(private val origin: Location) {
             offsetZ = opts.offsetZ,
             speed = opts.speed,
             dataAt = if (colored && gradient.colorsParticles()) gradient::dataAt else null,
-            visibleAt = if (colored && opts.sizeOverLife.isNotEmpty() &&
-                (opts.particle == Particle.DUST || opts.particle == Particle.DUST_COLOR_TRANSITION)
-            ) gradient::visibleAt else null,
+            visibleAt = if (colored && gradient.filtersParticles(opts)) gradient::visibleAt else null,
             budgeted = !opts.budgetExempt,
             lod = opts.lod,
         )

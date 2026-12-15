@@ -23,6 +23,9 @@ Copying the full recipe and shape archives restores the old catalog when desired
 The `surface_rune` recipe also demonstrates an image placed against a surface normal with a small
 outward offset. See [Runes on surfaces](imported-shapes.md#runes-on-surfaces).
 
+The [procedural canvas](procedural-generators.md#procedural-canvas) recipe `noise_canvas` uses
+animated noise to pick a gradient color and opacity for each of 64 pixels.
+
 | Former names | Configurable mechanism |
 |---|---|
 | `sphere` | `points`, with Fibonacci sampling formulas |

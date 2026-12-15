@@ -76,6 +76,9 @@ Tips:
   `surface` or `points` block a normal, per-point angles or `alignToNormal` and set
   `billboard: fixed`. See [orienting display models](parametric-effects.md#orienting-display-models).
 
+A [procedural canvas](procedural-generators.md#procedural-canvas) defaults to fixed pixels
+with an edge of 0.125 blocks. Its `alpha` formula controls each pixel's opacity.
+
 ## Coloring text from the point color
 
 `colorTarget` lets a `text` display take the color of its point: from `colorOverLife`, the point's

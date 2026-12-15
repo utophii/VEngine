@@ -233,6 +233,23 @@ and follow behavior use the same `ParticleEffect` contract as other atoms. To us
 inside YAML layers without registering it, put its geometry block directly inside the layer.
 See [Procedural generators](procedural-generators.md) for the available settings.
 
+For an [8×8 canvas](procedural-generators.md#procedural-canvas), `CanvasEffect` supplies fixed
+pixel displays when you omit the display options. The same `value` can select a gradient
+color and control opacity.
+
+```kotlin
+import com.utophii.api.EffectOptions
+import com.utophii.effects.CanvasEffect
+import org.bukkit.Color
+
+val canvas = CanvasEffect(
+    name = "clouds",
+    value = "0.5 + 0.5 * noise(3 * u, 3 * v, time * 0.04)",
+    alpha = "value",
+)
+canvas.play(location, EffectOptions(duration = 200L, gradient = listOf(Color.BLUE, Color.AQUA)))
+```
+
 Parameter names belong to the configured formulas. For example, `parameter("points", 96)` affects
 a procedural atom only if its `samples` formula refers to `points`. Curve and surface atoms keep
 their existing `points` / `samples` overrides.

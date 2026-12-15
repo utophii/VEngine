@@ -5,7 +5,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
 import kotlin.math.floor
 
-// the own color of every point of a curve, surface or points generator, one formula per channel.
+// the own color of every point of a curve, surface, canvas or points generator, one formula per channel.
 // Inside the channels localX, localY and localZ are the point's local coordinates before any transform
 data class PointRgb(
     val r: String,
@@ -17,6 +17,25 @@ data class PointRgb(
     enum class Range { UNIT, BYTE }
 
     val channels: List<String> get() = listOf(r, g, b)
+
+    // the batch already holds the variables of this sample
+    internal fun evaluate(frame: FormulaFrame, effect: String, index: Int): Int {
+        var rgb = 0
+        for (i in CHANNEL_NAMES.indices) {
+            val value = try {
+                frame.eval(CHANNEL_NAMES[i])
+            } catch (error: ArithmeticException) {
+                warnFailure(effect, i, index, "an arithmetic error (${error.message})")
+                return ParticleBuffer.NO_COLOR
+            }
+            if (!value.isFinite()) {
+                warnFailure(effect, i, index, if (value.isNaN()) "NaN" else "infinite")
+                return ParticleBuffer.NO_COLOR
+            }
+            rgb = (rgb shl 8) or channel(value)
+        }
+        return rgb
+    }
 
     // packs three channel values into 0xRRGGBB
     fun pack(red: Double, green: Double, blue: Double): Int {

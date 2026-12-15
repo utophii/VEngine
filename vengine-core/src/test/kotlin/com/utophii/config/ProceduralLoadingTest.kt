@@ -1,12 +1,20 @@
 package com.utophii.config
 
+import com.utophii.api.DisplayOptions
 import com.utophii.api.EffectOptions
+import com.utophii.effects.CanvasEffect
+import com.utophii.effects.DisplayFrame
+import com.utophii.effects.GradientColors
+import com.utophii.effects.ParticleBuffer
 import com.utophii.effects.PointEffect
 import com.utophii.effects.OdeEffect
 import com.utophii.effects.OdeCollision
 import com.utophii.effects.ScriptedEffect
+import com.utophii.effects.ScriptedLayer
 import com.utophii.engine.FXEngine
+import com.utophii.math.MathUtils
 import org.bukkit.Location
+import org.bukkit.entity.Display
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
@@ -15,6 +23,7 @@ import java.io.File
 import java.util.logging.Handler
 import java.util.logging.LogRecord
 import java.util.logging.Logger
+import kotlin.math.roundToInt
 
 class ProceduralLoadingTest {
     @TempDir lateinit var directory: File
@@ -181,11 +190,95 @@ class ProceduralLoadingTest {
     }
 
     @Test
+    fun `noise canvas uses the same sample for gradient and opacity in standalone and layered effects`() {
+        source("noise_canvas", File("src/test/resources/recipes/noise_canvas.yml").readText())
+        source("canvas_show", """
+            functions: {'fade(t)': 't / 10'}
+            layers:
+              - effect: noise_canvas
+                gradient: ['#000000', '#FFFFFF']
+              - canvas:
+                  parameters: {blue: 0.5}
+                  rgb: {r: u, g: v, b: blue}
+                  alpha: 'fade(time)'
+                display: {type: pixel, size: 0.1, billboard: center}
+        """)
+        loader.loadAll()
+        assertTrue(warnings.isEmpty(), warnings.toString())
+        val reports = loader.validate()
+        assertTrue(reports.size == 2 && reports.all { it.issues.isEmpty() }, reports.toString())
+        fun layers(id: String): List<ScriptedLayer> {
+            val field = ScriptedEffect::class.java.getDeclaredField("layers").apply { isAccessible = true }
+            return (field.get(FXEngine.effect(id)) as List<*>).map { it as ScriptedLayer }
+        }
+        val opts = layers("noise_canvas").single().options
+        val (reference, inline) = layers("canvas_show")
+        for (options in listOf(opts, reference.options)) {
+            val display = requireNotNull(options.display)
+            assertEquals(DisplayOptions.Type.PIXEL, display.type)
+            assertEquals(Display.Billboard.FIXED, display.resolvedBillboard)
+            assertEquals(0.125, display.size.x)
+            assertEquals(0.125, display.size.y)
+            assertFalse(display.withParticles)
+        }
+        val display = requireNotNull(opts.display)
+        assertEquals(15, display.blockLight)
+        assertEquals(2.0, opts.scale)
+        val canvas = FXEngine.primitiveEffect(reference.effect) as CanvasEffect
+        val buffer = ParticleBuffer(center)
+        val colors = GradientColors()
+        for (time in listOf(0.0, 25.0)) {
+            canvas.calculateInto(buffer, center, opts, time)
+            assertTrue(colors.resolve(buffer, opts, time))
+            val frame = DisplayFrame(buffer.list(), opts, display, time, null, colors.displayColors(), null, buffer.orientations())
+            assertEquals(64, frame.count)
+            for (index in 0 until frame.count) {
+                val u = (index % 8) / 7.0
+                val v = (index / 8) / 7.0
+                val value = 0.5 + 0.5 * MathUtils.valueNoise(3 * u, 3 * v, time * 0.04)
+                assertEquals(value, buffer.valueAt(index), 1e-12)
+                val step = (value * 63).roundToInt() / 63.0
+                val rgb = GradientColors.sample(opts.gradient, step).asRGB()
+                val alpha = ((2 * value - 0.5).coerceIn(0.0, 1.0) * 255).roundToInt()
+                assertEquals((alpha shl 24) or rgb, frame.color(index), "cell $index at $time")
+            }
+        }
+        assertEquals(Display.Billboard.CENTER, inline.options.display!!.resolvedBillboard)
+        assertEquals(0.1, inline.options.display!!.size.x)
+        (inline.inlineEffect as CanvasEffect).calculateInto(buffer, center, inline.options, 5.0)
+        colors.resolve(buffer, inline.options)
+        assertEquals(0x80FFFF80.toInt(), colors.displayColors()!![63])
+    }
+
+    @Test
+    fun `invalid canvas blocks and formulas are rejected with their paths`() {
+        val invalid = listOf(
+            "canvas: 8" to "canvas",
+            "canvas: {width: 9}" to "canvas.width",
+            "canvas: {parameters: {bad: true}}" to "canvas.parameters",
+            "canvas: {rgb: {r: u, b: v}}" to "canvas.rgb.g",
+            "canvas: {value: 'noise(u, v)'}" to "canvas.value",
+            "canvas: {alpha: true}" to "canvas.alpha",
+            "layers: [{canvas: {alpha: 'sin(('}}]" to "layers[0].canvas.alpha",
+            "canvas: {}\nsurface: {}" to "one geometry block",
+            "layers: [{canvas: {}, effect: another}]" to "either 'effect' or inline geometry",
+        )
+        invalid.forEachIndexed { index, (yaml, expected) ->
+            warnings.clear()
+            assertNull(loader.load(source("invalid_$index", yaml)), yaml)
+            assertTrue(warnings.any { it.contains(expected) }, "$yaml $warnings")
+        }
+        val reports = loader.validate()
+        assertEquals(invalid.size, reports.size)
+        assertTrue(reports.none { it.valid }, reports.toString())
+    }
+
+    @Test
     fun `all archived recipes load together with their optional shape assets`() {
         File("src/test/resources/recipes").listFiles()!!.forEach { source(it.nameWithoutExtension, it.readText()) }
         File("src/test/resources/shapes").copyRecursively(File(directory, "shapes"), overwrite = true)
         val loaded = loader.loadAll()
-        assertEquals(48, loaded.size, warnings.toString())
+        assertEquals(49, loaded.size, warnings.toString())
         assertTrue(warnings.isEmpty(), warnings.toString())
         loaded.forEach { effect ->
             assertTrue(effect.calculate(center, EffectOptions(), 20.0).isNotEmpty(), effect.name)

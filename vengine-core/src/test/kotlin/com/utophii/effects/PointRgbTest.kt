@@ -41,8 +41,7 @@ class PointRgbTest {
         effect.calculateInto(buffer, at, opts, time)
         val colors = GradientColors()
         val colored = colors.resolve(buffer, opts, time)
-        val hasColors = buffer.hasColors() || opts.gradient.isNotEmpty() || opts.colorOverLife.isNotEmpty()
-        val argb = if (colored && hasColors) colors.argb() else null
+        val argb = colors.displayColors()
         val sizes = if (opts.sizeOverLife.isNotEmpty()) colors.sizes() else null
         val display = opts.display?.let { display ->
             DisplayFrame(buffer.list(), opts, display, time, null, argb, sizes, buffer.orientations(), argb?.let { colors.sourced() })

@@ -4,6 +4,7 @@ import com.utophii.api.ColorInterpolation
 import com.utophii.api.EffectOptions
 import org.bukkit.Color
 import org.bukkit.Particle
+import kotlin.math.roundToInt
 
 // per-particle spatial/lifetime appearance of one running effect. Gradients and ages use STEPS samples.
 // Gradient payloads are reused without per-particle allocations after warmup. Own colors use
@@ -31,16 +32,20 @@ class GradientColors {
     // true where colorOverLife, an own color or the gradient colors the particle, the layer color is not counted
     private var sourced = BooleanArray(0)
     private var colorsParticles = false
+    private var colorsDisplays = false
+    private var hasAlpha = false
 
     // samples the frame
     fun resolve(buffer: ParticleBuffer, opts: EffectOptions, time: Double = 0.0, duration: Long = opts.duration): Boolean {
         val own = buffer.hasColors()
-        if (opts.gradient.isEmpty() && opts.colorOverLife.isEmpty() && opts.sizeOverLife.isEmpty() && !own) {
+        val hasColor = own || opts.gradient.isNotEmpty() || opts.colorOverLife.isNotEmpty()
+        hasAlpha = buffer.hasAlpha()
+        colorsDisplays = hasColor || hasAlpha
+        if (!colorsDisplays && opts.sizeOverLife.isEmpty()) {
             return false
         }
         rebuild(opts)
-        colorsParticles = isDust(opts) || (opts.particle == Particle.ENTITY_EFFECT &&
-            (own || opts.gradient.isNotEmpty() || opts.colorOverLife.isNotEmpty()))
+        colorsParticles = isDust(opts) || (opts.particle == Particle.ENTITY_EFFECT && hasColor)
         val count = buffer.list().size
         if (data.size < count) {
             data = arrayOfNulls(count)
@@ -53,7 +58,8 @@ class GradientColors {
             if (opts.particle == Particle.ENTITY_EFFECT) opts.color ?: Color.WHITE
             else AbstractParticleEffect.resolveParticleData(opts)
         } else null
-        val fallbackArgb = (opts.color ?: Color.WHITE).asARGB()
+        val fallbackArgb = opts.display?.takeIf { hasAlpha && it.usesPixelBackground }?.pixelColor(opts)
+            ?: (opts.color ?: Color.WHITE).asARGB()
         val defaultAge = normalizedAge(time, duration)
         val last = (count - 1).coerceAtLeast(1).toDouble()
         for (index in 0 until count) {
@@ -87,6 +93,11 @@ class GradientColors {
                     } else stepData[step]
                 }
             }
+            if (hasAlpha) {
+                val color = argb[index]
+                val alpha = ((color ushr 24) * buffer.alphaAt(index)).roundToInt()
+                argb[index] = (alpha shl 24) or (color and 0xFFFFFF)
+            }
             if (opts.sizeOverLife.isNotEmpty() && opts.colorOverLife.isEmpty() && isDust(opts) && !exact &&
                 (rgb != ParticleBuffer.NO_COLOR || opts.gradient.isEmpty())
             ) {
@@ -102,7 +113,9 @@ class GradientColors {
 
     fun sizes(): FloatArray = sizes
 
-    fun visibleAt(index: Int): Boolean = sizes[index] > 0f
+    internal fun filtersParticles(opts: EffectOptions): Boolean = hasAlpha || (opts.sizeOverLife.isNotEmpty() && isDust(opts))
+
+    fun visibleAt(index: Int): Boolean = sizes[index] > 0f && (!hasAlpha || argb[index] ushr 24 != 0)
 
     // particle payload of the particle at index, or null
     fun dataAt(index: Int): Any? = data[index]
@@ -112,6 +125,9 @@ class GradientColors {
 
     // ARGB colors of the resolved frame, for PIXEL displays
     fun argb(): IntArray = argb
+
+    // size-only frames keep the display's own background. Opacity alone still needs per-point ARGB
+    internal fun displayColors(): IntArray? = if (colorsDisplays) argb else null
 
     // per particle, true when its ARGB comes from colorOverLife, an own color or the gradient
     fun sourced(): BooleanArray = sourced

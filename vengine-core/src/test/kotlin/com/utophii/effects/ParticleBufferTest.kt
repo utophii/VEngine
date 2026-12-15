@@ -73,6 +73,24 @@ class ParticleBufferTest {
     }
 
     @Test
+    fun `alpha defaults to opaque on growth and does not leak across frames`() {
+        val buffer = ParticleBuffer(location(0.0, 0.0, 0.0))
+        buffer.acquire(2)
+        buffer.alpha(0, -1.0)
+        buffer.add(0.0, 0.0, 0.0)
+        assertTrue(buffer.hasAlpha())
+        assertEquals(listOf(0.0, 1.0, 1.0), buffer.list().indices.map(buffer::alphaAt))
+        buffer.alpha(2, 0.25)
+        buffer.acquire(3)
+        assertTrue(!buffer.hasAlpha())
+        assertEquals(1.0, buffer.alphaAt(2))
+        buffer.alpha(1, 0.5)
+        assertEquals(listOf(1.0, 0.5, 1.0), buffer.list().indices.map(buffer::alphaAt))
+        buffer.release()
+        assertTrue(!buffer.hasAlpha())
+    }
+
+    @Test
     fun `pool hands out fresh buffer when empty and returns it`() {
         val base = location(0.0, 0.0, 0.0)
         val a = ParticleBufferPool.obtain(base)

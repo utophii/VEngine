@@ -1,11 +1,11 @@
 ---
 title: Procedural generators
 section: Server owners
-lede: "Points, differential equations, iterated maps and nodal fields defined in configuration."
+lede: "Pixel canvases, points, differential equations, iterated maps and nodal fields defined in configuration."
 ---
 
 The engine supplies algorithms. Your YAML supplies the equations and parameters. A file can
-contain one `points`, `ode`, `iteration` or `field` block, or put those blocks directly inside
+contain one `canvas`, `points`, `ode`, `iteration` or `field` block, or put those blocks directly inside
 its `layers`. Named atoms from other files still work through `effect: <name>`.
 
 Start with the three installed examples: `basic.yml` for formulas and particle lifetime,
@@ -13,7 +13,71 @@ Start with the three installed examples: `basic.yml` for formulas and particle l
 The [recipe archive](built-in-primitives.md) contains optional configurations reproducing
 the former built-in effects.
 
+## Procedural canvas
+
+A `canvas` draws an 8×8 grid of pixels. Save this example as
+`plugins/VEngine/effects/noise_canvas.yml` and run `/ve reload`. Face north (−Z) and use
+`/ve play noise_canvas ~ ~1 ~-3` to place it three blocks in front of you.
+
+```yaml
+id: noise_canvas
+duration: 200
+scale: 2
+gradient: ["#141035", "#6435D4", "#12CBCA", "#FFF4B0"]
+canvas:
+  value: '0.5 + 0.5 * noise(3 * u, 3 * v, time * 0.04)'
+  alpha: 'clamp(2 * value - 0.5, 0, 1)'
+display:
+  brightness: 15
+```
+
+Each cell samples [noise](parametric-effects.md#noise-limits-blending-and-conditions) once per tick.
+The first two inputs locate the cell, and the third advances the pattern. The formula maps noise
+from `−1…1` to `0…1` for the [gradient](writing-effects.md#gradients). The same `value` controls
+opacity. Values up to 0.25 are transparent, 0.5 gives half opacity and 0.75 or higher is opaque.
+
+To set the red, green and blue channels directly, use `rgb`. This layer fades in over 20 ticks
+while its blue channel pulses.
+
+```yaml
+duration: 120
+layers:
+  - canvas:
+      rgb:
+        r: u
+        g: v
+        b: '0.5 + 0.5 * sin(time * 0.1)'
+      alpha: 'time / 20'
+```
+
+The top left cell has `(u, v) = (0, 0)`. Moving right adds `1/7` to `u`, moving down adds
+`1/7` to `v`, and the bottom right cell has `(1, 1)`. The engine evaluates cells one row at a
+time, starting at the top. Formulas can use `time` in layer ticks, layer parameters and
+[local functions](parametric-effects.md#local-functions).
+
+| Canvas field | Default | Meaning |
+|---|---|---|
+| `value` | Cell index divided by 63 | Position on the layer gradient, clamped to 0…1. Both `alpha` and `rgb` can read this result as `value`. |
+| `rgb` | Layer color sources | [Per-point RGB](parametric-effects.md#per-point-rgb) with `r`, `g`, `b` and optional `range`. It takes priority over `gradient`. `colorOverLife` takes priority over both. |
+| `alpha` | `1` | Multiplies the resolved pixel opacity. Values clamp to 0…1 even with `rgb.range: byte`. |
+| `parameters` | Empty | Numeric defaults that a layer or API call can override. |
+
+The grid occupies one block in the local XY plane, centered on the effect origin. The default
+[display](display-entities.md) uses `type: pixel`, `billboard: fixed` and `size: 0.125`, including
+when a layer references a canvas by name. Use `scale` to resize the whole grid. A smaller
+`display.size` leaves gaps between cells. Layer rotations and
+[`surfacePlacement`](imported-shapes.md#runes-on-surfaces) turn the pixels together.
+
+All 64 display models keep their positions in the grid, even when fully transparent.
+With `display.particles: true`, fully transparent cells skip their particles. Intermediate
+opacity applies to the pixels only. If a formula divides by zero or returns a nonfinite number,
+that cell uses drawing order for a failed `value`, becomes transparent for a failed `alpha`,
+or falls back to the [next color source](writing-effects.md#which-color-a-point-gets) for a failed
+`rgb` channel. The next frame evaluates the cell again.
+
 ## Shared settings
+
+The following settings apply to `points`, `ode`, `iteration` and `field`.
 
 | Setting | Meaning |
 |---|---|

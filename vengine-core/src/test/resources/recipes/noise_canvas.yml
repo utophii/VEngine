@@ -1,0 +1,9 @@
+id: noise_canvas
+duration: 200
+scale: 2
+gradient: ["#141035", "#6435D4", "#12CBCA", "#FFF4B0"]
+canvas:
+  value: '0.5 + 0.5 * noise(3 * u, 3 * v, time * 0.04)'
+  alpha: 'clamp(2 * value - 0.5, 0, 1)'
+display:
+  brightness: 15

@@ -16,6 +16,7 @@ import com.utophii.effects.FieldEffect
 import com.utophii.effects.FormulaEffect
 import com.utophii.math.OdeIntegrator
 import com.utophii.effects.AbstractParticleEffect
+import com.utophii.effects.CanvasEffect
 import com.utophii.effects.DisplayOrientation
 import com.utophii.effects.EffectEmitter
 import com.utophii.effects.FourierEffect
@@ -205,7 +206,7 @@ class YamlEffectLoader internal constructor(
     private fun standaloneAtom(atom: AbstractParticleEffect, raw: Map<String, Any?>, fileName: String, functions: ExpressionFunctions): ScriptedEffect? {
         val duration = raw[DURATION_KEY].number()?.toLong()?.coerceAtLeast(MIN_DURATION_TICKS) ?: DEFAULT_DURATION_TICKS
         val options = try {
-            parseOptions(raw)
+            parseOptions(raw, atom)
         } catch (error: IllegalArgumentException) {
             logger.warning("Skipping effect '$fileName': ${error.message}")
             return null
@@ -228,12 +229,13 @@ class YamlEffectLoader internal constructor(
 
     // builds a formula atom, path is the YAML location of the block in messages, such as "layers[1]."
     private fun parseAtom(id: String, raw: Map<String, Any?>, fileName: String, functions: ExpressionFunctions, path: String = ""): AbstractParticleEffect? {
-        val blocks = (PROCEDURAL_KEYS + setOf(CURVE_KEY, SURFACE_KEY, SDF_KEY, LSYSTEM_KEY, SHAPE_KEY)).count(raw::containsKey)
+        val blocks = GEOMETRY_KEYS.count(raw::containsKey)
         if (blocks > 1) {
             logger.warning("Skipping effect '$fileName': use exactly one geometry block per atom or layer.")
             return null
         }
         return when {
+            raw.containsKey(CANVAS_KEY) -> parseCanvas(id, raw, fileName, functions, "$path$CANVAS_KEY")
             PROCEDURAL_KEYS.any(raw::containsKey) -> parseProcedural(id, raw, fileName, functions, path)
             raw.containsKey(SDF_KEY) -> parseImplicit(id, raw, fileName, functions)
             raw.containsKey(LSYSTEM_KEY) -> parseLSystem(id, raw, fileName)
@@ -246,6 +248,33 @@ class YamlEffectLoader internal constructor(
         val value = block[key] ?: return false
         require(value is Boolean) { "$key must be boolean" }
         return value
+    }
+
+    private fun parseCanvas(id: String, raw: Map<String, Any?>, fileName: String, functions: ExpressionFunctions, path: String): CanvasEffect? = try {
+        require(EFFECT_KEY !in raw && LAYERS_KEY !in raw) { "'$path' cannot be combined with effect or layers" }
+        val block = raw[CANVAS_KEY]
+        require(block is Map<*, *>) { "'$path' must be a block" }
+        block.keys.forEach { key -> require(key in CANVAS_FIELDS) { "$path.$key is not supported" } }
+        val parameters = parseParameters(block[PARAMETERS_KEY])
+        if (PARAMETERS_KEY in block) {
+            val entries = block[PARAMETERS_KEY]
+            require(entries is Map<*, *> && parameters.size == entries.size && parameters.values.all(Double::isFinite)) {
+                "$path.$PARAMETERS_KEY must map names to finite numbers"
+            }
+        }
+        fun formula(key: String) = if (key in block) checkedFormula(block[key], "$path.$key", functions) else null
+        CanvasEffect(
+            name = id,
+            rgb = if (RGB_KEY in block) parseRgb(block[RGB_KEY], "$path.$RGB_KEY", functions) else null,
+            value = formula(VALUE_KEY),
+            alpha = formula(ALPHA_KEY),
+            parameters = parameters,
+            functions = functions,
+            followDefaults = parseFollow(raw[FOLLOW_KEY], fileName),
+        )
+    } catch (error: IllegalArgumentException) {
+        logger.warning("Skipping effect '$fileName': ${error.message}")
+        null
     }
 
     private fun parseProcedural(id: String, raw: Map<String, Any?>, fileName: String, functions: ExpressionFunctions, path: String): AbstractParticleEffect? = try {
@@ -613,16 +642,16 @@ class YamlEffectLoader internal constructor(
         )
     }
 
-    // rgb of a points block lives next to its coordinates in output, other procedural generators have none
+    // rgb of a points block lives next to its coordinates in output
     private fun proceduralRgb(key: String, block: Map<*, *>, blockPath: String, functions: ExpressionFunctions): PointRgb? {
         require(!block.containsKey(RGB_KEY)) {
             if (key == POINTS_KEY) "$blockPath.$RGB_KEY is not supported, the per-point color belongs in $blockPath.output.$RGB_KEY"
-            else "$blockPath.$RGB_KEY is not supported, only curve, surface and points.output set a per-point color"
+            else "$blockPath.$RGB_KEY is not supported, only curve, surface, canvas and points.output set a per-point color"
         }
         val output = block["output"] as? Map<*, *> ?: return null
         val value = output[RGB_KEY] ?: return null
         require(key == POINTS_KEY) {
-            "$blockPath.output.$RGB_KEY is not supported, only curve, surface and points.output set a per-point color"
+            "$blockPath.output.$RGB_KEY is not supported, only curve, surface, canvas and points.output set a per-point color"
         }
         return parseRgb(value, "$blockPath.output.$RGB_KEY", functions)
     }
@@ -635,17 +664,7 @@ class YamlEffectLoader internal constructor(
         }
         val channels = PointRgb.CHANNEL_NAMES.map { channel ->
             require(value.containsKey(channel)) { "$path.$channel is required, rgb needs all of r, g and b" }
-            val formula = when (val raw = value[channel]) {
-                is Number -> BigDecimal(raw.toString()).toPlainString()
-                is String -> raw.takeIf(String::isNotBlank)
-                else -> null
-            } ?: throw IllegalArgumentException("$path.$channel must be a number or a nonempty formula, found '${value[channel]}'")
-            try {
-                ExpressionEvaluator.compileOrThrow(formula, functions)
-            } catch (error: RuntimeException) {
-                throw IllegalArgumentException("$path.$channel has an invalid formula '$formula': ${error.message}")
-            }
-            formula
+            checkedFormula(value[channel], "$path.$channel", functions)
         }
         val range = when (val raw = value[RANGE_KEY]) {
             null -> PointRgb.Range.UNIT
@@ -681,20 +700,24 @@ class YamlEffectLoader internal constructor(
         return DisplayOrientation.AlignToNormal(side ?: throw IllegalArgumentException("$alignPath must be outward or inward, found '$mode'"))
     }
 
-    // normal and rot fields of a block as compiled-checked formula strings
+    private fun checkedFormula(value: Any?, path: String, functions: ExpressionFunctions): String {
+        val formula = when (value) {
+            is Number -> value.takeIf { it.toDouble().isFinite() }?.let { BigDecimal(it.toString()).toPlainString() }
+            is String -> value.takeIf(String::isNotBlank)
+            else -> null
+        } ?: throw IllegalArgumentException("$path must be a number or a nonempty formula, found '$value'")
+        try {
+            ExpressionEvaluator.compileOrThrow(formula, functions)
+        } catch (error: RuntimeException) {
+            throw IllegalArgumentException("$path has an invalid formula '$formula': ${error.message}")
+        }
+        return formula
+    }
+
+    // normal and rot fields of a block as compile-checked formula strings
     private fun orientationFormulas(block: Map<*, *>, blockPath: String, functions: ExpressionFunctions): Map<String, String> =
         DisplayOrientation.FORMULA_KEYS.filter(block::containsKey).associateWith { key ->
-            val formula = when (val value = block[key]) {
-                is Number -> BigDecimal(value.toString()).toPlainString()
-                is String -> value.takeIf(String::isNotBlank)
-                else -> null
-            } ?: throw IllegalArgumentException("$blockPath.$key must be a number or a nonempty formula, found '${block[key]}'")
-            try {
-                ExpressionEvaluator.compileOrThrow(formula, functions)
-            } catch (error: RuntimeException) {
-                throw IllegalArgumentException("$blockPath.$key has an invalid formula '$formula': ${error.message}")
-            }
-            formula
+            checkedFormula(block[key], "$blockPath.$key", functions)
         }
 
     // points accepts normal and rot outputs, other generators and automatic normals are rejected with their path
@@ -816,10 +839,8 @@ class YamlEffectLoader internal constructor(
 
     // formula atoms
     internal fun isAtom(raw: Map<String, Any?>): Boolean {
-        val hasBlock = raw.containsKey(CURVE_KEY) || raw.containsKey(SURFACE_KEY) || raw.containsKey(SDF_KEY) ||
-            raw.containsKey(LSYSTEM_KEY) || raw.containsKey(SHAPE_KEY)
         val type = raw[TYPE_KEY]?.toString()?.lowercase()
-        return hasBlock || PROCEDURAL_KEYS.any(raw::containsKey) || type in PARAMETRIC_TYPES
+        return GEOMETRY_KEYS.any(raw::containsKey) || type in PARAMETRIC_TYPES
     }
 
     private fun curveOrSurfaceKey(raw: Map<String, Any?>): String {
@@ -898,14 +919,15 @@ class YamlEffectLoader internal constructor(
         }
         val inline = if (embedded) parseAtom("${file.relativePath}:${raw[ID_KEY] ?: startTick}", atomSource, file.relativePath, functions, path) ?: return null else null
         val effectName = inline?.name ?: raw[EFFECT_KEY]?.toString()?.lowercase()?.takeIf(String::isNotBlank)?.let(file::reference) ?: return null
-        if (inline == null && primitiveResolver(effectName) == null) {
+        val primitive = inline ?: primitiveResolver(effectName)
+        if (primitive == null) {
             logger.warning("Skipping layer for unknown primitive effect '$effectName'.")
             return null
         }
 
         val durationTicks = raw[DURATION_KEY].number()?.toLong()?.coerceAtLeast(MIN_DURATION_TICKS)
         val options = try {
-            parseOptions(raw, path)
+            parseOptions(raw, primitive, path)
         } catch (error: IllegalArgumentException) {
             val skipped = if (path.isEmpty()) "effect" else "layer ${path.removeSuffix(".")} of"
             logger.warning("Skipping $skipped '${file.relativePath}': ${error.message}")
@@ -953,7 +975,7 @@ class YamlEffectLoader internal constructor(
     }
 
     // path prefixes the YAML location in messages, such as "layers[1]."
-    private fun parseOptions(raw: Map<*, *>, path: String = ""): EffectOptions {
+    private fun parseOptions(raw: Map<*, *>, primitive: ParticleEffect, path: String = ""): EffectOptions {
         val builder = EffectOptions.builder()
         parseParticle(raw[PARTICLE_KEY])?.let(builder::particle)
         raw[SCALE_KEY]?.number()?.let(builder::scale)
@@ -985,7 +1007,8 @@ class YamlEffectLoader internal constructor(
         raw[DUST_SIZE_KEY]?.number()?.toFloat()?.let(builder::dustSize)
 
         parseMaterial(raw[MATERIAL_KEY])?.let(builder::material)
-        parseDisplay(raw[DISPLAY_KEY], "$path$DISPLAY_KEY")?.let(builder::display)
+        val defaultDisplay = if (primitive is CanvasEffect) CanvasEffect.defaultDisplay() else null
+        parseDisplay(raw[DISPLAY_KEY], "$path$DISPLAY_KEY", defaultDisplay)?.let(builder::display)
         parseBudgetExempt(raw[BUDGET_KEY])?.let(builder::budgetExempt)
         (raw[LOD_KEY] as? Boolean)?.let(builder::lod)
 
@@ -1030,19 +1053,22 @@ class YamlEffectLoader internal constructor(
 
     // parses a `display:` block: the layer renders display entities at its points instead of particles
     // a wrong colorTarget is a configuration error and throws with its path
-    private fun parseDisplay(value: Any?, path: String): DisplayOptions? {
-        val node = value as? Map<*, *> ?: return null
-        val typeName = node[TYPE_KEY]?.toString()?.trim()?.uppercase() ?: DisplayOptions.Type.ITEM.name
+    private fun parseDisplay(value: Any?, path: String, defaultDisplay: DisplayOptions?): DisplayOptions? {
+        val node = value as? Map<*, *> ?: return defaultDisplay
+        val defaultType = defaultDisplay?.type ?: DisplayOptions.Type.ITEM
+        val typeName = node[TYPE_KEY]?.toString()?.trim()?.uppercase() ?: defaultType.name
         val type = runCatching { DisplayOptions.Type.valueOf(typeName) }.getOrElse {
             logger.warning("Unknown display type '$typeName' in VEngine YAML. Expected item, block, text, pixel or ribbon.")
             return null
         }
         val colorTarget = parseColorTarget(node, type, path)
-        val defaults = if (type == DisplayOptions.Type.PIXEL) {
-            val edge = DisplayOptions.DEFAULT_PIXEL_SIZE
-            DisplayOptions(type = type, size = Vector(edge, edge, edge))
-        } else {
-            DisplayOptions(type = type)
+        val defaults = when {
+            defaultDisplay?.type == type -> defaultDisplay
+            type == DisplayOptions.Type.PIXEL -> {
+                val edge = DisplayOptions.DEFAULT_PIXEL_SIZE
+                DisplayOptions(type = type, size = Vector(edge, edge, edge))
+            }
+            else -> DisplayOptions(type = type)
         }
         val brightness = node[BRIGHTNESS_KEY]
         val shadow = node[SHADOW_KEY] as? Map<*, *>
@@ -1070,7 +1096,7 @@ class YamlEffectLoader internal constructor(
                 runCatching { Display.Billboard.valueOf(name) }
                     .onFailure { logger.warning("Unknown display billboard '$name' in VEngine YAML.") }
                     .getOrNull()
-            },
+            } ?: defaults.billboard,
             blockLight = (brightness as? Map<*, *>)?.get(BLOCK_KEY).number()?.toInt() ?: brightness.number()?.toInt(),
             skyLight = (brightness as? Map<*, *>)?.get(SKY_KEY).number()?.toInt() ?: brightness.number()?.toInt(),
             glowColor = parseColor(node[GLOW_KEY]),
@@ -1348,6 +1374,7 @@ class YamlEffectLoader internal constructor(
         private const val LAYERS_KEY = "layers"
         private const val CURVE_KEY = "curve"
         private const val SURFACE_KEY = "surface"
+        private const val CANVAS_KEY = "canvas"
         private const val SURFACE_PLACEMENT_KEY = "surfacePlacement"
         private const val SDF_KEY = "sdf"
         private const val F_KEY = "f"
@@ -1376,6 +1403,7 @@ class YamlEffectLoader internal constructor(
         private const val DEFAULT_LSYSTEM_POINTS = 1500
         private const val MAX_LSYSTEM_POINTS = 4096
         private const val SHAPE_KEY = "shape"
+        private val GEOMETRY_KEYS = PROCEDURAL_KEYS + setOf(CURVE_KEY, SURFACE_KEY, CANVAS_KEY, SDF_KEY, LSYSTEM_KEY, SHAPE_KEY)
         private const val IMAGE_KEY = "image"
         private const val OBJ_KEY = "obj"
         private const val SVG_KEY = "svg"
@@ -1504,6 +1532,7 @@ class YamlEffectLoader internal constructor(
         private const val COLOR_TARGET_KEY = "colorTarget"
         private const val RGB_KEY = "rgb"
         private val RGB_FIELDS = PointRgb.CHANNEL_NAMES + RANGE_KEY
+        private val CANVAS_FIELDS = setOf(RGB_KEY, VALUE_KEY, ALPHA_KEY, PARAMETERS_KEY)
         private const val RGB_HEX_LENGTH = 6
 
         private const val TURBULENCE_MODIFIER = "turbulence"

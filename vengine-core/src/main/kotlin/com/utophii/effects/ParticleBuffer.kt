@@ -23,6 +23,10 @@ class ParticleBuffer(private var base: Location) {
     private var colors = IntArray(INITIAL_CAPACITY)
     private var colored = false
 
+    // independent of the color source. Only frames that use opacity need storage
+    private var alphas = DoubleArray(0)
+    private var alphaAssigned = false
+
     // normalized age is independent of the scalar used by spatial gradients
     private var ages = DoubleArray(INITIAL_CAPACITY)
     private var aged = false
@@ -47,6 +51,7 @@ class ParticleBuffer(private var base: Location) {
         count = size
         valued = false
         colored = false
+        alphaAssigned = false
         aged = false
         oriented = false
         bindWorld()
@@ -63,6 +68,7 @@ class ParticleBuffer(private var base: Location) {
         count++
         if (valued) values[index] = NO_VALUE
         if (colored) colors[index] = NO_COLOR
+        if (alphaAssigned) alphas[index] = 1.0
         if (aged) ages[index] = NO_VALUE
         if (oriented) orientations!![index * QUATERNION] = Float.NaN
     }
@@ -104,6 +110,20 @@ class ParticleBuffer(private var base: Location) {
 
     // true when the color at index came from per-point RGB formulas
     fun isExactColor(index: Int): Boolean = colored && colors[index] != NO_COLOR && colors[index] and EXACT_FLAG != 0
+
+    fun alpha(index: Int, value: Double) {
+        require(value.isFinite()) { "Particle alpha must be finite" }
+        if (!alphaAssigned) {
+            if (alphas.size < count) alphas = DoubleArray(count)
+            alphas.fill(1.0, 0, count)
+            alphaAssigned = true
+        }
+        alphas[index] = value.coerceIn(0.0, 1.0)
+    }
+
+    fun hasAlpha(): Boolean = alphaAssigned
+
+    fun alphaAt(index: Int): Double = if (alphaAssigned) alphas[index] else 1.0
 
     // assigns normalized age
     fun age(index: Int, value: Double) {
@@ -152,6 +172,7 @@ class ParticleBuffer(private var base: Location) {
         count = 0
         valued = false
         colored = false
+        alphaAssigned = false
         aged = false
         oriented = false
     }
@@ -168,6 +189,9 @@ class ParticleBuffer(private var base: Location) {
         }
         if (colors.size < size) {
             colors = colors.copyOf(maxOf(size, colors.size * 2))
+        }
+        if (alphaAssigned && alphas.size < size) {
+            alphas = alphas.copyOf(maxOf(size, alphas.size * 2))
         }
         orientations?.let { data -> if (data.size < size * QUATERNION) orientationStorage(size) }
     }

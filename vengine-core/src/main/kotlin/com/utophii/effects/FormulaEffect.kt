@@ -147,28 +147,10 @@ abstract class FormulaEffect(
             frame[PointRgb.LOCAL_X] = points[offset]
             frame[PointRgb.LOCAL_Y] = points[offset + 1]
             frame[PointRgb.LOCAL_Z] = points[offset + 2]
-            colors[index] = pointColor(frame, formulas, source.toInt())
+            colors[index] = formulas.evaluate(frame, name, source.toInt())
         }
         cachedColors = ColorSnapshot(snapshot, signature, colors)
         return colors
-    }
-
-    private fun pointColor(frame: FormulaFrame, formulas: PointRgb, index: Int): Int {
-        val values = DoubleArray(PointRgb.CHANNEL_NAMES.size)
-        for ((channel, key) in PointRgb.CHANNEL_NAMES.withIndex()) {
-            val value = try {
-                frame.eval(key)
-            } catch (error: ArithmeticException) {
-                PointRgb.warnFailure(name, channel, index, "an arithmetic error (${error.message})")
-                return ParticleBuffer.NO_COLOR
-            }
-            if (!value.isFinite()) {
-                PointRgb.warnFailure(name, channel, index, if (value.isNaN()) "NaN" else "infinite")
-                return ParticleBuffer.NO_COLOR
-            }
-            values[channel] = value
-        }
-        return formulas.pack(values[0], values[1], values[2])
     }
 
     // oriented points also keep Q_point of each emitted point.

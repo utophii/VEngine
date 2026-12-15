@@ -71,6 +71,9 @@ L-systems](sdf-and-lsystems.md)), and pictures, text, OBJ models and SVG outline
 shapes](imported-shapes.md)). Points, differential equations, iterated maps and settling on
 nodal fields use [procedural generators](procedural-generators.md).
 
+Use a [procedural canvas](procedural-generators.md#procedural-canvas) for an 8×8 grid of pixels
+with color and opacity formulas that depend on `u`, `v` and `time`.
+
 Every geometry block also works directly inside a layer. Inline atoms belong to that layer and
 are not added to `/ve list`. A layer accepts either a geometry block or `effect: <registered-atom>`.
 Local `functions:` at the file root are available to every inline layer.
@@ -204,7 +207,7 @@ Every point takes the first color source it has:
 | Priority | Source | Notes |
 |---|---|---|
 | 1 | `colorOverLife` | By the age of the point or layer |
-| 2 | The point's own RGB | [`rgb` formulas](parametric-effects.md#per-point-rgb) of `curve`, `surface` and `points`, or image colors |
+| 2 | The point's own RGB | [`rgb` formulas](parametric-effects.md#per-point-rgb) of `curve`, `surface`, `canvas` and `points`, or image colors |
 | 3 | `gradient` | Positioned by `value`, or by drawing order without one. `gradientInterpolation` applies |
 | 4 | `color` | Including the current value of `color.r/g/b` tracks |
 | 5 | The renderer's own look | For example the MiniMessage colors and background of a `text` display |

@@ -195,6 +195,9 @@
       "$ref": "#/$defs/shape",
       "description": "Imported image, OBJ, SVG, or text geometry from the shapes directory."
     },
+    "canvas": {
+      "$ref": "#/$defs/canvas"
+    },
     "points": {
       "$ref": "#/$defs/points",
       "description": "Independent points computed from formulas."
@@ -270,6 +273,11 @@
     {
       "required": [
         "shape"
+      ]
+    },
+    {
+      "required": [
+        "canvas"
       ]
     },
     {
@@ -1241,6 +1249,31 @@
         }
       ]
     },
+    "canvas": {
+      "type": "object",
+      "description": "An 8×8 grid of fixed pixels covering one block in local XY. u runs left to right and v top to bottom, both from 0 to 1 inclusive. time is in ticks.",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/formula",
+          "description": "Position on the layer gradient, clamped to 0..1. Defaults to drawing order. The result is available as value in rgb and alpha."
+        },
+        "rgb": {
+          "$ref": "#/$defs/rgb"
+        },
+        "alpha": {
+          "$ref": "#/$defs/formula",
+          "default": 1,
+          "description": "Pixel opacity multiplier from 0 (transparent) to 1 (opaque), independent of the RGB range."
+        },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/number"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "points": {
       "type": "object",
       "properties": {
@@ -1834,6 +1867,9 @@
           "$ref": "#/$defs/shape",
           "description": "Imported image, OBJ, SVG, or text geometry from the shapes directory."
         },
+        "canvas": {
+          "$ref": "#/$defs/canvas"
+        },
         "points": {
           "$ref": "#/$defs/points",
           "description": "Independent points computed from formulas."
@@ -1881,6 +1917,11 @@
         {
           "required": [
             "shape"
+          ]
+        },
+        {
+          "required": [
+            "canvas"
           ]
         },
         {
