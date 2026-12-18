@@ -4,6 +4,7 @@ import com.utophii.api.ColorInterpolation
 import com.utophii.api.DisplayOptions
 import com.utophii.api.EffectOptions
 import com.utophii.api.ParametricConfig
+import com.utophii.effects.DisplayFrame
 import com.utophii.effects.ImplicitEffect
 import com.utophii.effects.GradientColors
 import com.utophii.effects.ParametricEffect
@@ -14,7 +15,10 @@ import org.bukkit.Color
 import com.utophii.engine.FXEngine
 import com.utophii.engine.PlaceholderExpression
 import com.utophii.math.ExpressionFunctions
+import net.kyori.adventure.text.TextComponent
 import org.bukkit.Location
+import org.bukkit.util.Vector
+import org.joml.Vector3f
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -27,6 +31,7 @@ import java.io.File
 import java.util.logging.Handler
 import java.util.logging.LogRecord
 import java.util.logging.Logger
+import kotlin.math.hypot
 import kotlin.math.sqrt
 
 class ExpressionLoadingTest {
@@ -131,6 +136,66 @@ class ExpressionLoadingTest {
         assertEquals(listOf(0.4f), thread.opacity)
         assertEquals(1.0, thread.normal.z)
         assertTrue(messages.isEmpty(), messages.toString())
+    }
+
+    @Test
+    fun `text path recipe places a single styled phrase on the arc and a layer can choose a different normal`() {
+        file("text_path", File("src/test/resources/recipes/text_path.yml").readText())
+        file("side", """
+            layers:
+              - effect: text_path
+                display: {type: TEXT, layout: PATH, text: 'Wi', normal: {x: 0, y: 0, z: -1}}
+        """)
+        val loader = YamlEffectLoader(directory, logger)
+        loader.loadAll()
+        assertTrue(messages.isEmpty(), messages.toString())
+        val reports = loader.validate()
+        assertTrue(reports.size == 2 && reports.all { it.issues.isEmpty() }, reports.toString())
+        val layers = ScriptedEffect::class.java.getDeclaredField("layers").apply { isAccessible = true }
+        fun options(id: String) = ((layers.get(FXEngine.effect(id)) as List<*>).single() as ScriptedLayer).options
+        val opts = options("text_path")
+        val display = requireNotNull(opts.display)
+        assertEquals(DisplayOptions.TextLayout.PATH, display.layout)
+        assertEquals(Vector(0, 0, -1), options("side").display!!.normal)
+        val curve = FXEngine.primitiveEffect("text_path") as ParametricEffect
+        val points = curve.calculate(center, opts, 0.0)
+        val frame = DisplayFrame(points, opts, display, 0.0, null, null, null)
+        assertEquals(81, points.size)
+        assertEquals(15, frame.count)
+        val lines = requireNotNull(frame.lines)
+        val letters = (0 until frame.count).joinToString("") { (lines.line(it) as TextComponent).content() }
+        assertEquals("iiWWVEngineWWii", letters)
+        assertEquals(0x7FE8FF, lines.line(0).color()!!.value())
+        assertEquals(0xFDE68A, lines.line(14).color()!!.value())
+        for (i in 0 until frame.count) {
+            val position = frame.position(i)
+            val tangent = frame.transform(i).leftRotation.transform(Vector3f(1f, 0f, 0f))
+            assertEquals(2.5, hypot(position.x, position.y + 2.5), 0.0002)
+            assertEquals(0.0, position.z)
+            assertEquals(0.0, tangent.x * position.x + tangent.y * (position.y + 2.5), 0.026)
+            assertTrue(tangent.x > 0f)
+        }
+    }
+
+    @Test
+    fun `path text errors identify the invalid display field at the root and on layers`() {
+        val loader = YamlEffectLoader(directory, logger)
+        val invalid = listOf(
+            "curve: {}\ndisplay: {type: item, layout: path, text: 'W'}" to "display.layout",
+            "curve: {}\ndisplay: {type: text, layout: unknown}" to "display.layout",
+            "curve: {}\ndisplay: {type: text, layout: path}" to "display.text",
+            "curve: {}\ndisplay: {type: text, layout: path, text: ' '}" to "display.text",
+            "curve: {}\ndisplay: {type: text, layout: path, text: \"W\\ni\"}" to "display.text",
+            "layers: [{curve: {}, display: {type: text, layout: path, text: [W, i]}}]" to "layers[0].display.text",
+            "layers: [{curve: {}, display: {type: text, layout: path, text: W, normal: {x: 0, y: 0, z: 0}}}]" to "layers[0].display.normal",
+        )
+        invalid.forEachIndexed { index, (yaml, path) ->
+            messages.clear()
+            assertNull(loader.load(file("invalid_$index", yaml)), yaml)
+            assertTrue(messages.any { path in it }, "$yaml $messages")
+        }
+        val reports = loader.validate()
+        assertTrue(reports.size == invalid.size && reports.none { it.valid }, reports.toString())
     }
 
     @Test

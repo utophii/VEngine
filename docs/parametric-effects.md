@@ -297,10 +297,10 @@ The twelve letters stand upright and each one is readable from outside the ring,
 walk around it. The letter at `(2, 0, 0)` faces `+X`, the one at `(0, 0, 2)` faces `+Z`.
 
 **When it applies.** Orientation only affects point models with `billboard: fixed`. Text and pixels
-default to `center`, so write `billboard: fixed` for them. With `center`, `vertical` or
-`horizontal`, in particle-only layers and on ribbons the fields are ignored and cost nothing. This is
-decided by the layer's final options, so the fields can live in a named atom that one layer renders as
-text and another as particles.
+at points default to `center`, so write `billboard: fixed` for them. Ribbons and
+[text along a path](display-entities.md#text-along-a-path) take their orientation from the tangent
+and `display.normal`. The engine skips point orientation formulas for these layouts, viewer-facing
+billboards and particle-only layers. The layer's final options decide which formulas run.
 
 **Which side is the front.** A text model is readable from its local `+Z` side. A normal turns `+Z`
 onto the normal and keeps the top as close to `+Y` as possible. A normal that points almost straight

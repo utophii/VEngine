@@ -1,0 +1,17 @@
+id: text_path
+duration: 200
+curve:
+  samples: 81
+  range: [{min: -40, max: 41}]
+  angularSpeed: 0
+  x: '2.5 * sin(t / 50)'
+  y: '2.5 * (cos(t / 50) - 1)'
+  z: 0
+display:
+  type: text
+  layout: path
+  text: '<gradient:#7FE8FF:#FDE68A>iiWW VEngine WWii</gradient>'
+  size: 1.8
+  normal: {x: 0, y: 0, z: 1}
+  background: '#00000000'
+  brightness: 15

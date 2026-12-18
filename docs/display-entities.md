@@ -44,12 +44,13 @@ The Kotlin DSL accepts `display(...)`. [Developer guide](developer-guide.md#disp
 |---|---|---|
 | `type` | `item` | `item`, `block`, `text`, `pixel` or `ribbon` |
 | `material` | `AMETHYST_SHARD` (item) / `AMETHYST_BLOCK` (block) | Item model or block state. A non-item / non-block material falls back to the default |
-| `text` | - | `text` only. A string or a list of [MiniMessage](https://docs.advntr.dev/minimessage/format.html) lines, point `i` shows `text[i % size]` |
+| `text` | - | `text` only. A [MiniMessage](https://docs.advntr.dev/minimessage/format.html) string or a list of lines. Path layout takes a single string |
+| `layout` | `points` | `text` only. With `points`, point `i` shows `text[i % size]`. With `path`, [one phrase follows the curve](#text-along-a-path) |
 | `size` | `0.5` (pixel `0.15`, ribbon `1`) | Model scale in blocks: a number, or `{x, y, z}` per axis. Multiplied by the layer `scale` |
 | `rotation` | `{x: 0, y: 0, z: 0}` | Base local rotation of each model, radians (applied X, then Y, then Z) |
 | `spin` | `{x: 0, y: 0, z: 0}` | Local angular velocity, radians per tick around each axis |
 | `phase` | `0` | Spin offset in ticks between consecutive points, so the pieces do not turn in lockstep |
-| `billboard` | `fixed` (item/block/ribbon) / `center` (text/pixel) | `fixed`, `vertical`, `horizontal` or `center` - how the model faces the viewer |
+| `billboard` | `fixed` (item/block) / `center` (text/pixel) | `fixed`, `vertical`, `horizontal` or `center` - how the model faces the viewer. Ribbons and path text always use `fixed` |
 | `brightness` | world light | A number `0..15` for both block and sky light, or `{block, sky}` (a missing one becomes 15) |
 | `glow` | - | Outline glow color, `"#RRGGBB"` or `{r, g, b}` |
 | `interpolation` | `2` | Client interpolation length for movement and transformation, ticks (`0..59`) |
@@ -78,6 +79,55 @@ Tips:
 
 A [procedural canvas](procedural-generators.md#procedural-canvas) defaults to fixed pixels
 with an edge of 0.125 blocks. Its `alpha` formula controls each pixel's opacity.
+
+## Text along a path
+
+Set `layout: path` to place a single line of text along the segments between consecutive
+samples. This arch has 81 samples and uses 15 text displays. Spaces leave gaps in the phrase.
+
+```yaml
+id: text_path
+duration: 200
+curve:
+  samples: 81
+  range: [{min: -40, max: 41}]
+  angularSpeed: 0
+  x: '2.5 * sin(t / 50)'
+  y: '2.5 * (cos(t / 50) - 1)'
+  z: 0
+display:
+  type: text
+  layout: path
+  text: '<gradient:#7FE8FF:#FDE68A>iiWW VEngine WWii</gradient>'
+  size: 1.8
+  normal: {x: 0, y: 0, z: 1}
+  background: '#00000000'
+  brightness: 15
+```
+
+Save the [recipe](https://github.com/utophii/VEngine/blob/main/vengine-core/src/test/resources/recipes/text_path.yml)
+as `plugins/VEngine/effects/text_path.yml` and run `/ve reload`. Face north (−Z) and run
+`/ve play text_path ~ ~2 ~-4`. Look at the first four letters. The two `i` centers are
+one third as far apart as the two `W` centers.
+
+- **Placement.** The phrase is centered by distance along the open path. It keeps its size when
+  it fits. On a shorter path the whole phrase shrinks proportionally. Duplicate samples take
+  no space. With no usable segment, the layer draws no letters. The first 256 visible glyphs
+  fit into one layer. With `particles: true`, particles still mark the original samples.
+- **Facing.** Each letter follows the tangent. The local `normal` sets the preferred front,
+  defaulting to +Z for an XY curve. Use `{x: 0, y: 1, z: 0}` to read a horizontal path from above.
+  The tangent and normal replace per-point orientation. Model `rotation` and `spin` apply
+  after alignment. More samples give smoother turns.
+- **Spacing.** At unit scale, one font pixel spans 0.025 blocks. The advance includes the gap
+  after a letter. It is 2 pixels for `i`, 6 for `W` and 4 for a space. Bold adds one pixel.
+  VEngine uses [Bukkit's built-in font](https://jd.papermc.io/paper/1.21.6/org/bukkit/map/MinecraftFont.html)
+  and estimates 6 pixels for unknown glyphs or client-resolved components. Resource packs and
+  custom fonts can change the visible spacing.
+- **Appearance.** MiniMessage colors and decorations carry over to individual letters.
+  Use a transparent `background` to remove the plate behind each one. With `colorTarget` set,
+  letters sample the point colors along their segment. Layer scale and `sizeOverLife` resize
+  the letters and their spacing together. If sample ages differ, the phrase uses the average
+  size multiplier weighted by segment length.
 
 ## Coloring text from the point color
 

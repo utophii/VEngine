@@ -91,10 +91,10 @@ class PacketClientDisplays(
             PacketDisplays.register(vehicleId, this)
         }
         look = display
-        if (display.type == DisplayOptions.Type.TEXT) lines = TextLines.of(lines, display)
 
         val previousCount = ids.size
-        val frame = DisplayFrame(positions, opts, display, time, anchor?.frameRotation(), colors, sizes, orientations, sourced)
+        val frame = DisplayFrame(positions, opts, display, time, anchor?.frameRotation(), colors, sizes, orientations, sourced, lines)
+        lines = frame.lines
         val target = frame.count
         val removed = if (target < previousCount) ids.copyOfRange(target, previousCount) else EMPTY
         resize(target)
@@ -111,7 +111,7 @@ class PacketClientDisplays(
             transform.translation.add(dx.toFloat(), dy.toFloat(), dz.toFloat())
             transform
         }
-        val extent = sqrt(extentSquared) + frame.maxSegmentRadius
+        val extent = sqrt(extentSquared) + frame.maxModelRadius
         val viewRange = viewRange(display, extent)
         val viewRangeGrew = previousCount > 0 && viewRange > sentViewRange
         if (previousCount == 0 || viewRangeGrew) {
@@ -302,12 +302,10 @@ class PacketClientDisplays(
     // only the parts a color target changes: the recolored component
     private fun tintData(display: DisplayOptions, index: Int, tinted: Boolean, tint: Int): List<EntityData<*>> =
         if (TextLines.tintsText(display)) {
-            listOf(EntityData(INDEX_CONTENT, EntityDataTypes.ADV_COMPONENT, textLines(display).content(display, index, tinted, tint)))
+            listOf(EntityData(INDEX_CONTENT, EntityDataTypes.ADV_COMPONENT, checkNotNull(lines).content(display, index, tinted, tint)))
         } else {
             textBackgroundData(display, tinted, tint)
         }
-
-    private fun textLines(display: DisplayOptions): TextLines = TextLines.of(lines, display).also { lines = it }
 
     // background and text flags, a tinted background clears the default background flag and restoring sets it again
     private fun textBackgroundData(display: DisplayOptions, tinted: Boolean, tint: Int): List<EntityData<*>> {
@@ -357,7 +355,7 @@ class PacketClientDisplays(
                 data += EntityData(INDEX_TEXT_FLAGS, EntityDataTypes.BYTE, 0.toByte())
             }
             DisplayOptions.Type.TEXT -> {
-                data += EntityData(INDEX_CONTENT, EntityDataTypes.ADV_COMPONENT, textLines(display).content(display, index, tinted, tint))
+                data += EntityData(INDEX_CONTENT, EntityDataTypes.ADV_COMPONENT, checkNotNull(lines).content(display, index, tinted, tint))
                 data += textBackgroundData(display, tinted, tint)
             }
         }

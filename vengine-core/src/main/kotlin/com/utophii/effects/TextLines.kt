@@ -6,11 +6,12 @@ import net.kyori.adventure.text.format.TextColor
 import net.kyori.adventure.text.minimessage.MiniMessage
 
 // MiniMessage lines of one TEXT look, parsed once, and the point colors applied to them.
-// Point i shows text[i % text.size]
-internal class TextLines(val source: List<String>) {
+// A model index selects a visible path glyph or cycles through whole lines
+internal class TextLines(val source: List<String>, private val layout: DisplayOptions.TextLayout = DisplayOptions.TextLayout.POINTS) {
     private val lines = source.ifEmpty { listOf("") }.map(MINI_MESSAGE::deserialize)
+    val path = if (layout == DisplayOptions.TextLayout.PATH) PathText(lines.single()) else null
 
-    fun line(index: Int): Component = lines[index % lines.size]
+    fun line(index: Int): Component = path?.glyphs?.get(index)?.content ?: lines[index % lines.size]
 
     // the line of a TEXT model with the point color applied to its glyphs when the target is TEXT
     fun content(display: DisplayOptions, index: Int, tinted: Boolean, tint: Int): Component {
@@ -25,7 +26,7 @@ internal class TextLines(val source: List<String>) {
 
         // reuses the parsed lines while the text of the look is unchanged
         fun of(previous: TextLines?, display: DisplayOptions): TextLines =
-            previous?.takeIf { it.source == display.text } ?: TextLines(display.text)
+            previous?.takeIf { it.layout == display.layout && it.source == display.text } ?: TextLines(display.text, display.layout)
 
         // every node gets the color, so fragments with their own <red> or <gradient> are tinted too.
         // Content, nesting, decorations, font and events stay as they are

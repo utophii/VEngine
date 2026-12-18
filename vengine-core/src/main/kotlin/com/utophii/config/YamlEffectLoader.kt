@@ -1052,7 +1052,7 @@ class YamlEffectLoader internal constructor(
     }
 
     // parses a `display:` block: the layer renders display entities at its points instead of particles
-    // a wrong colorTarget is a configuration error and throws with its path
+    // invalid text settings are configuration errors and include their YAML path
     private fun parseDisplay(value: Any?, path: String, defaultDisplay: DisplayOptions?): DisplayOptions? {
         val node = value as? Map<*, *> ?: return defaultDisplay
         val defaultType = defaultDisplay?.type ?: DisplayOptions.Type.ITEM
@@ -1062,6 +1062,7 @@ class YamlEffectLoader internal constructor(
             return null
         }
         val colorTarget = parseColorTarget(node, type, path)
+        val layout = parseTextLayout(node, type, path)
         val defaults = when {
             defaultDisplay?.type == type -> defaultDisplay
             type == DisplayOptions.Type.PIXEL -> {
@@ -1073,10 +1074,16 @@ class YamlEffectLoader internal constructor(
         val brightness = node[BRIGHTNESS_KEY]
         val shadow = node[SHADOW_KEY] as? Map<*, *>
         val ribbon = type == DisplayOptions.Type.RIBBON
-        val normal = if (ribbon && "normal" in node) {
-            parseVector(node["normal"])?.takeIf { it.lengthSquared().let { length -> length.isFinite() && length > 0.0 } }
-                ?: defaults.normal.also { logger.warning("Ribbon normal must be a finite nonzero vector. Using the default.") }
-        } else defaults.normal
+        val normal = when {
+            "normal" !in node -> defaults.normal
+            layout == DisplayOptions.TextLayout.PATH -> requireNotNull(parseNormal(node["normal"])) {
+                "$path.normal must be a finite nonzero vector"
+            }
+            ribbon -> parseNormal(node["normal"]) ?: defaults.normal.also {
+                logger.warning("Ribbon normal must be a finite nonzero vector. Using the default.")
+            }
+            else -> defaults.normal
+        }
         return DisplayOptions(
             type = type,
             width = if (ribbon) ribbonStops(node, "width", Float.MAX_VALUE, defaults.width) else defaults.width,
@@ -1109,7 +1116,26 @@ class YamlEffectLoader internal constructor(
             seeThrough = node[SEE_THROUGH_KEY] as? Boolean ?: defaults.seeThrough,
             withParticles = node[PARTICLES_KEY] as? Boolean ?: defaults.withParticles,
             colorTarget = colorTarget,
+            layout = layout,
         )
+    }
+
+    private fun parseNormal(value: Any?): Vector? =
+        parseVector(value)?.takeIf { it.lengthSquared().let { length -> length.isFinite() && length > 0.0 } }
+
+    private fun parseTextLayout(node: Map<*, *>, type: DisplayOptions.Type, path: String): DisplayOptions.TextLayout {
+        if (LAYOUT_KEY !in node) return DisplayOptions.TextLayout.POINTS
+        require(type == DisplayOptions.Type.TEXT) { "$path.layout is only supported by display type text" }
+        val raw = node[LAYOUT_KEY]
+        val layout = DisplayOptions.TextLayout.entries.firstOrNull { raw is String && it.name.equals(raw.trim(), ignoreCase = true) }
+            ?: throw IllegalArgumentException("$path.layout must be points or path, found '$raw'")
+        if (layout == DisplayOptions.TextLayout.PATH) {
+            val text = node[TEXT_KEY]
+            require(text is String && text.isNotBlank() && '\n' !in text && '\r' !in text) {
+                "$path.text must be one nonempty string on a single line for layout path"
+            }
+        }
+        return layout
     }
 
     private fun parseColorTarget(node: Map<*, *>, type: DisplayOptions.Type, path: String): DisplayOptions.ColorTarget {
@@ -1512,6 +1538,7 @@ class YamlEffectLoader internal constructor(
         private const val BUDGET_NORMAL = "normal"
         private const val LOD_KEY = "lod"
         private const val TEXT_KEY = "text"
+        private const val LAYOUT_KEY = "layout"
         private const val SIZE_KEY = "size"
         private const val ROTATION_KEY = "rotation"
         private const val SPIN_KEY = "spin"

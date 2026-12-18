@@ -247,8 +247,10 @@ class GradientColors {
             val position = t.coerceIn(0.0, 1.0) * (stops.size - 1)
             val segment = position.toInt().coerceAtMost(stops.size - 2)
             val weight = position - segment
-            val from = stops[segment]
-            val to = stops[segment + 1]
+            return interpolate(stops[segment], stops[segment + 1], weight, interpolation)
+        }
+
+        internal fun interpolate(from: Color, to: Color, weight: Double, interpolation: ColorInterpolation): Color {
             if (weight == 0.0) return from
             if (weight == 1.0) return to
             if (interpolation == ColorInterpolation.HSV) return hsv(from, to, weight)

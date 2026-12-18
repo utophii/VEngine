@@ -81,9 +81,9 @@ All methods configure an effect and its **common** properties. The full table is
 
 ### Display entities
 
-`display(DisplayOptions(...))` places one item, block or text display entity at every point the
-effect calculates, instead of a particle. `DisplayOptions` lives in `vengine-api`
-(`com.utophii.api.DisplayOptions`) and mirrors the YAML `display:` block:
+`display(DisplayOptions(...))` places models at the points an effect calculates. Ribbons span
+consecutive points and path text follows the line through them. `DisplayOptions` lives in
+`vengine-api` and mirrors the YAML `display` block.
 
 ```kotlin
 import com.utophii.api.DisplayOptions
@@ -110,13 +110,15 @@ player.location.playEffect("basic") {
 
 | Property | Default | Description |
 |---|---|---|
-| `type` | `ITEM` | `ITEM`, `BLOCK` or `TEXT`. |
+| `type` | `ITEM` | `ITEM`, `BLOCK`, `TEXT`, `PIXEL` or `RIBBON`. |
 | `material` | `AMETHYST_SHARD` | Item model (`ITEM`) or block state (`BLOCK`). |
-| `text` | empty | MiniMessage lines for `TEXT`, point `i` shows `text[i % text.size]`. |
+| `text` | empty | MiniMessage lines for `TEXT`. For path layout, pass one phrase in a list. |
+| `layout` | `TextLayout.POINTS` | Point `i` shows `text[i % text.size]`. Set `DisplayOptions.TextLayout.PATH` for [text along a path](display-entities.md#text-along-a-path). |
+| `normal` | +Z for text, +Y for ribbons | Preferred local facing direction for path text and ribbons. |
 | `size` | `(0.5, 0.5, 0.5)` | Per-axis model scale in blocks, multiplied by `scale`. |
 | `rotation` / `spin` | zero | Base local rotation (radians, X→Y→Z) and angular velocity (radians/tick). |
 | `phase` | `0.0` | Spin offset in ticks between consecutive points. |
-| `billboard` | `null` | `null` = `FIXED` for item/block, `CENTER` for text. |
+| `billboard` | `null` | Defaults to `FIXED` for item/block and `CENTER` for text/pixel. Path text and ribbons always use `FIXED`. |
 | `blockLight` / `skyLight` | `null` | Forced light `0..15`, `null` = world light. |
 | `glowColor` | `null` | Outline glow color, `null` = no glow. |
 | `interpolationTicks` | `2` | Client interpolation for movement and transformation (`0..59`). |

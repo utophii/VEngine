@@ -7,26 +7,26 @@ import org.bukkit.util.Vector
 
 /**
  * Renders an effect with display entities instead of (or together with) particles.
- * Point models are placed at each sample and ribbons span consecutive samples. Models are moved and
- * re-transformed each frame with client-side interpolation, so the shape reads as solid geometry:
- * crystals (item), rune stones (block), holograms and glyphs (text), and flat colored squares (pixel) that
- * look like dust particles but move smoothly.
+ * Point models are placed at each sample. Ribbons and path text follow consecutive samples.
+ * The client interpolates movement and transforms between frames.
  *
  * A PIXEL is a text display showing a single space on a colored background. Its color is the layer's
  * [EffectOptions.color] (animatable with the `color.r/g/b` tracks), falling back to [textBackground],
- * then white; [size] is the edge of the square in blocks, so `display.size` tracks animate it.
+ * then white. [size] is the edge of the square in blocks, so `display.size` tracks animate it.
  *
  * @property width ribbon width stops in blocks, multiplied by the Y component of [size]
  * @property opacity ribbon opacity stops from 0 to 1, multiplied by the background alpha
- * @property normal preferred local surface normal of the ribbon
+ * @property normal preferred local facing direction of a ribbon or text along a path
  * @property type which display entity to spawn
  * @property material item model for ITEM, block state for BLOCK
- * @property text MiniMessage lines for TEXT; point `i` shows `text[i % text.size]`
+ * @property text MiniMessage lines for TEXT, or one phrase for [TextLayout.PATH]
+ * @property layout [TextLayout.POINTS] cycles lines over points. [TextLayout.PATH] centers the phrase along
+ *   the sample path, shrinking it uniformly when needed and turning each glyph along the tangent
  * @property size per-axis model scale in blocks, multiplied by [EffectOptions.scale]
  * @property rotation base local rotation in radians (applied X, then Y, then Z)
  * @property spin local angular velocity in radians per tick around X, Y and Z
  * @property phase spin offset in ticks between consecutive points, so pieces do not turn in lockstep
- * @property billboard how the model faces the viewer; null picks FIXED for item/block and CENTER for text
+ * @property billboard how the model faces the viewer. Ribbons and path text always use FIXED
  * @property blockLight forced block light 0..15, or null to use the world light
  * @property skyLight forced sky light 0..15, or null to use the world light
  * @property glowColor outline glow color, or null for no glow
@@ -65,31 +65,46 @@ data class DisplayOptions(
     val withParticles: Boolean = false,
     @IntroducedAt("0.1.2") val width: List<Float> = listOf(DEFAULT_PIXEL_SIZE.toFloat()),
     @IntroducedAt("0.1.2") val opacity: List<Float> = listOf(1f),
-    @IntroducedAt("0.1.2") val normal: Vector = Vector(0, 1, 0),
+    @IntroducedAt("0.1.2") val normal: Vector = if (type == Type.TEXT) Vector(0, 0, 1) else Vector(0, 1, 0),
     @IntroducedAt("0.1.2") val colorTarget: ColorTarget = ColorTarget.NONE,
+    @IntroducedAt("0.1.4") val layout: TextLayout = TextLayout.POINTS,
 ) {
     enum class Type { ITEM, BLOCK, TEXT, PIXEL, RIBBON }
+
+    enum class TextLayout { POINTS, PATH }
 
     // part of a TEXT model that takes the point color
     enum class ColorTarget { NONE, TEXT, BACKGROUND }
 
     init {
         require(colorTarget == ColorTarget.NONE || type == Type.TEXT) { "colorTarget applies only to TEXT displays" }
+        if (layout == TextLayout.PATH) {
+            require(type == Type.TEXT) { "Path layout applies only to TEXT displays" }
+            val line = text.singleOrNull()
+            require(!line.isNullOrBlank() && '\n' !in line && '\r' !in line) {
+                "Path text must be one nonempty line"
+            }
+        }
+        if (usesPath) {
+            require(normal.lengthSquared().let { it.isFinite() && it > 0.0 }) { "Display normal must be finite and nonzero" }
+        }
         if (type == Type.RIBBON) {
             require(width.isNotEmpty() && width.all { it.isFinite() && it >= 0f }) { "Ribbon widths must be finite and nonnegative" }
             require(opacity.isNotEmpty() && opacity.all { it in 0f..1f }) { "Ribbon opacity must be between 0 and 1" }
-            require(normal.lengthSquared().let { it.isFinite() && it > 0.0 }) { "Ribbon normal must be finite and nonzero" }
         }
     }
 
     val usesPixelBackground: Boolean
         get() = type == Type.PIXEL || type == Type.RIBBON
 
+    val usesPath: Boolean
+        get() = type == Type.RIBBON || layout == TextLayout.PATH
+
     // billboard actually applied to spawned entities
     val resolvedBillboard: Display.Billboard
-        get() = when (type) {
-            Type.RIBBON -> Display.Billboard.FIXED
-            Type.TEXT, Type.PIXEL -> billboard ?: Display.Billboard.CENTER
+        get() = when {
+            usesPath -> Display.Billboard.FIXED
+            type == Type.TEXT || type == Type.PIXEL -> billboard ?: Display.Billboard.CENTER
             else -> billboard ?: Display.Billboard.FIXED
         }
 

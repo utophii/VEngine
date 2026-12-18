@@ -54,9 +54,8 @@ class DisplayEntityPool(private val scheduler: EffectScheduler) {
         }
         val lookChanged = look?.let { !sameLook(it, display) } ?: false
         look = display
-        if (display.type == DisplayOptions.Type.TEXT) lines = TextLines.of(lines, display)
-
-        val frame = DisplayFrame(positions, opts, display, time, frameRotation, colors, sizes, orientations, sourced)
+        val frame = DisplayFrame(positions, opts, display, time, frameRotation, colors, sizes, orientations, sourced, lines)
+        lines = frame.lines
         val target = frame.count
         shrinkTo(target)
         ensurePositionCapacity(target)
@@ -202,7 +201,7 @@ class DisplayEntityPool(private val scheduler: EffectScheduler) {
                 entity.text(Component.text(PIXEL_TEXT))
                 entity.isDefaultBackground = false
             } else {
-                entity.text(TextLines.of(lines, display).also { lines = it }.line(index))
+                entity.text(checkNotNull(lines).line(index))
                 entity.isShadowed = display.textShadow
                 entity.isSeeThrough = display.seeThrough
                 entity.isDefaultBackground = display.textBackground == null
@@ -216,9 +215,8 @@ class DisplayEntityPool(private val scheduler: EffectScheduler) {
         if (display.type != DisplayOptions.Type.TEXT || display.colorTarget == DisplayOptions.ColorTarget.NONE) return
         lastTinted[index] = tinted
         lastTints[index] = tint
-        val text = TextLines.of(lines, display).also { lines = it }
         if (TextLines.tintsText(display)) {
-            entity.text(text.content(display, index, tinted, tint))
+            entity.text(checkNotNull(lines).content(display, index, tinted, tint))
         } else if (tinted) {
             entity.isDefaultBackground = false
             entity.backgroundColor = Color.fromARGB(TextLines.background(display, tint))
@@ -327,6 +325,15 @@ class DisplayEntityPool(private val scheduler: EffectScheduler) {
                 // whose center T = R(-0.1, -0.5) * edge moves onto the entity position
                 DisplayOptions.Type.PIXEL -> pixelTransformation(size.x, size.y, rotation)
                 DisplayOptions.Type.RIBBON -> error("A ribbon transform requires two endpoints")
+                DisplayOptions.Type.TEXT -> {
+                    val offset = Vector3f()
+                    if (display.layout == DisplayOptions.TextLayout.PATH) {
+                        // the single-line text box is centered half a pixel right and five pixels up from the entity
+                        offset.set(-HALF, -PathText.LINE_HEIGHT * HALF, 0f).mul(PathText.BLOCKS_PER_PIXEL.toFloat()).mul(size)
+                        rotation.transform(offset)
+                    }
+                    Transformation(offset, rotation, size, Quaternionf())
+                }
                 else -> Transformation(Vector3f(), rotation, size, Quaternionf())
             }
         }
@@ -339,7 +346,7 @@ class DisplayEntityPool(private val scheduler: EffectScheduler) {
 
         // the static appearance
         internal fun sameLook(a: DisplayOptions, b: DisplayOptions): Boolean =
-            a === b || a.type == b.type && a.copy(size = b.size, rotation = b.rotation, spin = b.spin, phase = b.phase,
+            a === b || a.type == b.type && a.layout == b.layout && a.copy(size = b.size, rotation = b.rotation, spin = b.spin, phase = b.phase,
                 withParticles = b.withParticles, width = b.width, opacity = b.opacity, normal = b.normal) == b
     }
 }

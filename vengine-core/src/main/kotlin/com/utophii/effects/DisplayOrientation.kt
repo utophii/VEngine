@@ -48,6 +48,6 @@ sealed interface DisplayOrientation {
     }
 }
 
-// per-point orientation only applies to fixed point models, ribbons orient segments by display.normal
+// ribbons and path text get their axes from the path tangent and display.normal
 internal val DisplayOptions?.acceptsPointOrientation: Boolean
-    get() = this != null && type != DisplayOptions.Type.RIBBON && resolvedBillboard == Display.Billboard.FIXED
+    get() = this != null && !usesPath && resolvedBillboard == Display.Billboard.FIXED

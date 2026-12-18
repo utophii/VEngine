@@ -26,6 +26,9 @@ outward offset. See [Runes on surfaces](imported-shapes.md#runes-on-surfaces).
 The [procedural canvas](procedural-generators.md#procedural-canvas) recipe `noise_canvas` uses
 animated noise to pick a gradient color and opacity for each of 64 pixels.
 
+The [text path](display-entities.md#text-along-a-path) recipe `text_path` places
+`iiWW VEngine WWii` along an arch with a gradient across the letters.
+
 | Former names | Configurable mechanism |
 |---|---|
 | `sphere` | `points`, with Fibonacci sampling formulas |

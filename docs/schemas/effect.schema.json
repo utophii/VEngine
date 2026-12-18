@@ -609,6 +609,12 @@
         "normal": {
           "$ref": "#/$defs/vector"
         },
+        "layout": {
+          "type": "string",
+          "enum": ["points", "path", "POINTS", "PATH"],
+          "default": "points",
+          "description": "Text displays cycle lines over points or center a single phrase along the sample path using glyph widths."
+        },
         "colorTarget": {
           "type": "string",
           "enum": [
@@ -636,11 +642,28 @@
           "type"
         ]
       },
+      "then": {
+        "if": {
+          "required": ["layout"],
+          "properties": {
+            "layout": {"enum": ["path", "PATH"]}
+          }
+        },
+        "then": {
+          "required": ["text"],
+          "properties": {
+            "text": {
+              "type": "string",
+              "pattern": "\\S",
+              "not": {"pattern": "[\\r\\n]"}
+            }
+          }
+        }
+      },
       "else": {
-        "not": {
-          "required": [
-            "colorTarget"
-          ]
+        "properties": {
+          "colorTarget": false,
+          "layout": false
         }
       }
     },
